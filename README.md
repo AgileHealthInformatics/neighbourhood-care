@@ -180,3 +180,4 @@ This is a demonstration of the concepts, not a candidate system. In particular:
 ## Licence and data
 
 Synthetic data only. Telephone numbers use the Ofcom range reserved for drama (01632). Postcodes use a fictional RV area.
+The code is open source under the MIT Licence. You may use, copy, adapt and redistribute it, including commercially, provided the copyright notice and licence text are kept. It is provided without warranty and is not for clinical use.
