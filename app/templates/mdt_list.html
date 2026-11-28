@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}MDT meetings{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Multidisciplinary team meetings</h1><p class="muted">Case lists, discussion and actions for the integrated neighbourhood team.</p></div></div>
+<div class="grid-2">
+  <section class="card flush">
+    <table>
+      <thead><tr><th>Date</th><th>Meeting</th><th>Location</th><th class="num">Cases</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for mt in meetings %}
+        <tr><td><a href="/mdt/{{ mt.id }}"><strong>{{ mt.scheduled_for|dt }}</strong></a></td><td>{{ mt.title }}</td><td class="small">{{ mt.location }}</td><td class="num">{{ mt.cases|length }}</td><td><span class="status {{ mt.status|lower }}">{{ mt.status }}</span></td></tr>
+      {% else %}<tr><td colspan="5" class="muted">No meetings.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section class="card">
+    <h2>Schedule a meeting</h2>
+    <form method="post" action="/mdt" class="form-grid">
+      <label class="wide">Title<input name="title" value="Riverside INT weekly MDT" required></label>
+      <label>Date and time<input type="datetime-local" name="when" required></label>
+      <label>Location<input name="location" value="Riverside Health Centre, Room 2 and Teams"></label>
+      <button class="btn" type="submit">Schedule</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% macro tier(p) -%}{% set r = risk(p) %}<span class="tier {{ r.css }}" title="Score {{ r.score }}">{{ r.tier }}</span>{%- endmacro %}
+
+{% macro chips(p) -%}{% for c in cohorts(p) %}<span class="chip">{{ c }}</span>{% endfor %}{%- endmacro %}
+
+{% macro plan(p) -%}{% set s = care_plan_state(p) %}<span class="plan {{ s|lower|replace(' ', '-') }}">{{ 'No plan' if s == 'None' else s }}</span>{%- endmacro %}
+
+{% macro urgency(u) -%}<span class="urg {{ u|lower }}">{{ u }}</span>{%- endmacro %}
+
+{% macro due(d) -%}{% if d %}{% if d < today() %}<span class="due over">Overdue · {{ d|d }}</span>{% elif (d - today()).days <= 2 %}<span class="due soon">{{ d|d }}</span>{% else %}<span class="due">{{ d|d }}</span>{% endif %}{% else %}<span class="muted">No date</span>{% endif %}{%- endmacro %}
+
+{% macro restricted(p) -%}<span class="restricted">Restricted record</span> <a class="small" href="/patients/{{ p.id }}/break-glass">Emergency access</a>{%- endmacro %}

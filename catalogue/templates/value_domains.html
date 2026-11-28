@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, layer %}
+{% block title %}Value domains{% endblock %}
+{% block content %}
+<h1>Value domains and value maps</h1>
+<section class="card flush">
+<table>
+  <thead><tr><th>Identifier</th><th>Value domain</th><th>Datatype and format</th><th>Values</th><th>Layer</th><th>Status</th><th class="num">Used by</th></tr></thead>
+  <tbody>{% for v in C.VALUE_DOMAINS %}<tr>
+    <td class="mono small">{{ v.id }}</td><td><a href="/value-domains/{{ v.id }}"><strong>{{ v.name }}</strong></a><div class="small muted">{{ v.definition }}</div></td>
+    <td class="small">{{ v.datatype }}<div class="muted">{{ v.representation }}</div></td>
+    <td class="small">{% if v.permissible %}{{ v.permissible|length }} permissible{% elif v.code_system %}Code system{% elif v.check %}Checked: {{ v.check }}{% else %}Described{% endif %}</td>
+    <td>{{ layer(v.layer) }}</td><td>{{ status(v.status) }}</td><td class="num">{{ usage[v.id]|length }}</td></tr>{% endfor %}</tbody>
+</table>
+</section>
+<section class="card">
+  <h2>Value maps</h2>
+  <table><thead><tr><th>Identifier</th><th>Map</th><th>From</th><th>To</th><th>Rows not equivalent</th></tr></thead><tbody>
+  {% for m in C.VALUE_MAPS %}<tr><td class="mono small">{{ m.id }}</td><td><a href="/value-maps/{{ m.id }}">{{ m.name }}</a></td><td class="small">{{ VDS[m.source_vd].name }}</td><td class="small">{{ VDS[m.target_vd].name }}</td>
+  <td>{% set n = m.rows|rejectattr('equivalence', 'equalto', 'equivalent')|list|length %}{% if n %}<span class="pill fd-approximate">{{ n }} of {{ m.rows|length }}</span>{% else %}<span class="pill fd-exact">all equivalent</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endblock %}

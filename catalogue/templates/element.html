@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, layer, fid, cstat, el, bar %}
+{% set v = VDS[e.vd] %}{% set dec = DECS[e.dec] %}
+{% block title %}{{ e.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/elements">Data elements</a> · <a href="/concepts#{{ dec.id }}">{{ OCS[dec.object_class].name }}</a></p>
+<h1>{{ e.name }}</h1>
+<p><span class="mono">{{ e.id }}</span> version {{ e.version }} · {{ layer(e.layer) }} {{ status(e.status) }} · steward: {{ e.steward }} · sensitivity: {{ e.sensitivity }}</p>
+<p class="def">{{ e.definition }}</p>
+{% if e.guide %}<p class="guide"><strong>Guide for use.</strong> {{ e.guide }}</p>{% endif %}
+{% if e.superseded_by %}<p class="guide" style="border-color:var(--red)"><strong>Superseded</strong> by {{ el(e.superseded_by) }}.</p>{% endif %}
+{% if e.supersedes %}<p class="guide"><strong>Supersedes</strong> {{ el(e.supersedes) }}.</p>{% endif %}
+
+<div class="grid">
+  <section class="card">
+    <h2>Meaning</h2>
+    <dl class="kv">
+      <dt>Object class</dt><dd>{{ OCS[dec.object_class].name }} <span class="muted small">{{ OCS[dec.object_class].definition }}</span></dd>
+      <dt>Data element concept</dt><dd><a href="/concepts#{{ dec.id }}">{{ dec.name }}</a> <span class="mono small muted">{{ dec.id }}</span></dd>
+      <dt>Concept definition</dt><dd class="small">{{ dec.definition }}</dd>
+      {% if e.reference %}<dt>Reference</dt><dd class="small">{{ e.reference }}</dd>{% endif %}
+    </dl>
+    {% if siblings %}
+    <h3>Other representations of this concept</h3>
+    <ul class="small">{% for s in siblings %}<li>{{ el(s.id) }} {{ status(s.status) }} {{ layer(s.layer) }}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+  <section class="card">
+    <h2>Representation</h2>
+    <dl class="kv">
+      <dt>Value domain</dt><dd><a href="/value-domains/{{ v.id }}">{{ v.name }}</a> <span class="mono small muted">{{ v.id }}</span></dd>
+      <dt>Datatype</dt><dd>{{ v.datatype }}</dd><dt>Format</dt><dd>{{ v.representation }}</dd>
+      {% if v.code_system %}<dt>Code system</dt><dd class="mono small">{{ v.code_system }}</dd>{% endif %}
+    </dl>
+    {% if v.permissible %}<h3>Permissible values</h3><p>{% for val, meaning in v.permissible[:12] %}<span class="pill" title="{{ meaning }}">{{ val }}</span>{% endfor %}{% if v.permissible|length > 12 %} <span class="muted small">and {{ v.permissible|length - 12 }} more</span>{% endif %}</p>{% endif %}
+    {% if e.derivation %}<h3>Derivation rule</h3><p class="small">{{ e.derivation }}</p>{% endif %}
+    {% if e.derived_from %}<h3>Derived from</h3><ul class="small">{% for d in e.derived_from %}<li>{{ el(d) }}</li>{% endfor %}</ul>{% endif %}
+    {% if used_by %}<h3>Used to derive</h3><ul class="small">{% for d in used_by %}<li>{{ el(d.id) }}</li>{% endfor %}</ul>{% endif %}
+  </section>
+</div>
+
+<section class="card" style="margin-top:1.2rem">
+  <h2>Implementations and conformance</h2>
+  {% if e.bindings %}
+  <table>
+    <thead><tr><th>Implementation</th><th>Path</th><th>Fidelity</th><th>Obligation</th><th>Completeness</th><th>Checked against</th><th>Result</th></tr></thead>
+    <tbody>
+    {% for b in e.bindings %}{% set res = by_binding[(e.id, b.impl, b.path)] %}
+    <tr>
+      <td><strong>{{ b.impl }}</strong><div class="small muted">{{ IMPLS[b.impl].name }}</div></td>
+      <td class="mono small">{{ b.path }}{% if b.note %}<div class="small muted" style="font-family:Arial">{{ b.note }}</div>{% endif %}</td>
+      <td>{{ fid(b.fidelity) }}{% if b.value_map %}<div class="small"><a href="/value-maps/{{ b.value_map }}">{{ b.value_map }}</a></div>{% endif %}</td>
+      <td class="small">{{ b.obligation }}</td>
+      <td class="small">{% if res.completeness is not none %}{{ res.completeness }}% <span class="muted">({{ res.populated }}/{{ res.population }})</span>{{ bar(res.completeness) }}{% else %}<span class="muted">n/a</span>{% endif %}</td>
+      <td class="small mono">{{ res.checked_against or '' }}</td>
+      <td>{{ cstat(res.status) }}{% if res.examples %}<div class="small">e.g. {{ res.examples|join(', ') }}</div>{% endif %}{% if res.note %}<div class="small muted">{{ res.note }}</div>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">Registered but not implemented by any system.</p>{% endif %}
+  {% for m in maps %}<p class="small">Values are translated with <a href="/value-maps/{{ m.id }}">{{ m.id }} {{ m.name }}</a>.</p>{% endfor %}
+</section>
+
+<div class="grid">
+  <section class="card">
+    <h2>Decisions that rely on this element</h2>
+    <ul>{% for dc in contexts_using(e.id) %}<li><a href="/contexts/{{ dc.id }}">{{ dc.name }}</a> <span class="small muted">{{ dc.decision_point }}</span></li>{% else %}<li class="muted">Not yet linked to a decision context.</li>{% endfor %}</ul>
+  </section>
+  <section class="card">
+    <h2>Issues</h2>
+    <ul>{% for i in issues_by_el.get(e.id, []) %}<li><span class="pill">{{ i.kind }}</span> {{ i.title }}{% if i.recommendation %}<div class="small muted">{{ i.recommendation }}</div>{% endif %}</li>{% else %}<li class="muted">None recorded.</li>{% endfor %}</ul>
+  </section>
+</div>
+<section class="card" style="margin-top:1.2rem">
+  <h2>Registration history</h2>
+  <table><tbody>{% for h in e.history %}<tr><td class="small">{{ h.date }}</td><td>{{ status(h.status) }}</td><td class="small">{{ h.note }}</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endblock %}

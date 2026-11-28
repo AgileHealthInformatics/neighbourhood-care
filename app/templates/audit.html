@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Audit trail{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Audit trail</h1><p class="muted">Every view, change, denial and emergency access, across all teams. Latest 300 events.</p></div></div>
+<nav class="tabs">
+  <a href="/audit" class="{{ 'on' if not bg and not patient_id }}">All events</a>
+  <a href="/audit?bg=1" class="{{ 'on' if bg }}">Break-glass only</a>
+  {% if patient_id %}<a class="on" href="/audit?patient_id={{ patient_id }}">This patient</a>{% endif %}
+</nav>
+<section class="card flush">
+<table>
+  <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Patient</th><th>Detail</th></tr></thead>
+  <tbody>
+  {% for e in events %}
+    <tr class="{{ 'bg-row' if e.break_glass }} {{ 'deny-row' if e.action == 'Access denied' }}">
+      <td class="small nowrap">{{ e.at|dt }}</td>
+      <td class="small">{% if e.practitioner %}{{ e.practitioner.name }}<div class="muted">{{ e.practitioner.team.short_name }}</div>{% else %}System{% endif %}</td>
+      <td>{{ e.action }}{% if e.break_glass %} <span class="chip warn">Break-glass</span>{% endif %}</td>
+      <td class="small mono">{% if e.patient %}<a href="/audit?patient_id={{ e.patient_id }}">{{ e.patient.nhs_number|nhs }}</a>{% endif %}</td>
+      <td class="small">{{ e.detail }}</td>
+    </tr>
+  {% else %}<tr><td colspan="5" class="muted">No events.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</section>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, layer %}
+{% block title %}Concepts{% endblock %}
+{% block content %}
+<h1>Object classes and data element concepts</h1>
+<p class="muted" style="max-width:900px">The meaning layer, independent of how any system represents it. Where a concept has more than one data element, the same meaning is represented in different ways, and the differences are registered rather than hidden.</p>
+{% for oc, decs in groups if decs %}
+<section class="card">
+  <h2>{{ oc.name }} <span class="mono small muted">{{ oc.id }}</span></h2>
+  <p class="small muted">{{ oc.definition }}</p>
+  <table><thead><tr><th>Concept</th><th>Data elements representing it</th></tr></thead><tbody>
+  {% for d, els in decs %}<tr id="{{ d.id }}"><td><strong>{{ d.property|capitalize }}</strong> <span class="mono small muted">{{ d.id }}</span>{% if els|length > 1 %}<div class="small muted">{{ d.definition }}</div>{% endif %}</td>
+    <td>{% for e in els %}<div><a href="/elements/{{ e.id }}">{{ e.name }}</a> {{ status(e.status) }}{% if els|length > 1 %} {{ layer(e.layer) }}{% endif %}</div>{% endfor %}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endfor %}
+{% endblock %}

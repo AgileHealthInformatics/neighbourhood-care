@@ -1,0 +1,308 @@
+{% extends "base.html" %}
+{% from "macros.html" import tier, chips, plan, urgency, due %}
+{% block title %}{{ p.full_name }}{% endblock %}
+{% block content %}
+<section class="banner-patient">
+  <div class="id">
+    <h1>{{ p.full_name }}</h1>
+    <dl class="inline">
+      <div><dt>NHS number</dt><dd class="mono">{{ p.nhs_number|nhs }}</dd></div>
+      <div><dt>Born</dt><dd>{{ p.date_of_birth|d }} ({{ age(p.date_of_birth) }})</dd></div>
+      <div><dt>Sex</dt><dd>{{ p.sex }}</dd></div>
+      <div><dt>Address</dt><dd>{{ p.address }}, {{ p.postcode }}</dd></div>
+      <div><dt>Phone</dt><dd>{{ p.phone }}</dd></div>
+      <div><dt>Registered GP</dt><dd>{{ p.registered_practice.name }}</dd></div>
+    </dl>
+  </div>
+  <div class="flags">
+    {{ tier(p) }} {{ plan(p) }}
+    <div>{{ chips(p) }}</div>
+    {% if not p.consent_to_share %}<span class="chip warn">No consent to neighbourhood sharing</span>{% endif %}
+  </div>
+</section>
+<p class="access {{ 'bg' if basis.startswith('Break-glass') }}">Access basis: <strong>{{ basis }}</strong>. Your view of this record has been written to the audit trail.</p>
+
+<nav class="jump" aria-label="Sections">
+  <a href="#summary">Summary</a>{% if spr %}<a href="#spr">SPR</a>{% endif %}<a href="#team">Care team</a><a href="#plan">Care plan</a><a href="#referrals">Referrals</a><a href="#tasks">Tasks</a><a href="#timeline">Timeline</a><a href="#mdt">MDT</a>
+  <a class="right" href="/fhir/Patient/{{ p.id }}/$everything" target="_blank">FHIR bundle</a><a href="/audit?patient_id={{ p.id }}">Record audit</a>
+</nav>
+
+<div class="grid-2" id="summary">
+  <section class="card">
+    <h2>Clinical summary</h2>
+    <dl class="kv">
+      <dt>Electronic frailty index</dt><dd>{{ p.efi_category }}</dd>
+      <dt>Clinical frailty scale</dt><dd>{{ p.cfs_score or 'Not recorded' }}</dd>
+      <dt>Living situation</dt><dd>{{ p.living_situation }}{% if p.housebound %}, housebound{% endif %}</dd>
+      <dt>Non-elective admissions (12 months)</dt><dd>{{ p.nel_admissions_12m }}</dd>
+    </dl>
+    <h3 class="h4">Long-term conditions</h3>
+    <ul class="conditions">
+      {% for c in p.conditions %}<li><span>{{ c.display }}</span><span class="muted small mono" title="SNOMED CT">SCT {{ c.snomed_code }}</span><span class="chip light">{{ c.category }}</span></li>
+      {% else %}<li class="muted">None recorded.</li>{% endfor %}
+    </ul>
+  </section>
+  <section class="card">
+    <h2>Risk: {{ r.tier }} (score {{ r.score }})</h2>
+    <ul class="reasons">{% for x in r.reasons %}<li>{{ x }}</li>{% else %}<li class="muted">No contributing factors.</li>{% endfor %}</ul>
+    <h3 class="h4">Lead professional</h3>
+    <form method="post" action="/patients/{{ p.id }}/lead" class="row-form">
+      <select name="practitioner_id" aria-label="Lead professional">
+        {% for s in staff %}<option value="{{ s.id }}" {{ 'selected' if p.lead_practitioner_id == s.id }}>{{ s.name }}, {{ s.role }} ({{ s.team.short_name }})</option>{% endfor %}
+      </select>
+      <button class="btn small" type="submit">Set</button>
+    </form>
+    <p class="muted small">The lead professional is the named co-ordinator for the person across all teams.</p>
+  </section>
+</div>
+
+{% if spr %}
+<section class="card spr-card" id="spr">
+  <div class="card-head">
+    <h2><span class="spr-badge">SPR</span> From the Single Patient Record</h2>
+    {% if spr.ok %}<span class="muted small">Retrieved {{ spr.fetched_at|dt }} · access tier <strong>{{ spr.tier }}</strong> · relationship asserted: {{ basis }}</span>{% endif %}
+  </div>
+  {% if not spr.ok %}
+    <p class="spr-warn">{{ spr.error }}</p>
+  {% else %}
+    <p class="small muted">Assembled by the SPR from {% for s, n in spr.source_counts.items() %}{{ s }} ({{ n }}){{ ', ' if not loop.last }}{% endfor %}. Nothing in this panel is stored by the neighbourhood application.</p>
+    {% if spr.withheld %}<p class="spr-withheld">{{ spr.withheld }}. Your role sees only what it needs for your part in this person's care.</p>{% endif %}
+    {% if spr.not_in_neighbourhood %}
+    <div class="recon">
+      <strong>In the SPR but not in the neighbourhood record</strong>
+      <p class="small">These diagnoses were recorded elsewhere (usually during a hospital stay) and are not yet reflected in this person's neighbourhood cohort or risk score.</p>
+      {% for c in spr.not_in_neighbourhood %}
+      <form method="post" action="/patients/{{ p.id }}/spr/adopt-condition" class="row-form recon-row">
+        <span><strong>{{ c.snomed_display or c.display }}</strong> <span class="muted small mono">SCT {{ c.snomed }}</span> <span class="src">{{ c.source }}</span> <span class="muted small">{{ c.date }}</span></span>
+        <input type="hidden" name="snomed_code" value="{{ c.snomed }}"><input type="hidden" name="display" value="{{ c.snomed_display or c.display }}">
+        <button class="btn small">Add to neighbourhood record</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <div class="spr-grid">
+      {% if spr.conditions %}
+      <div>
+        <h3 class="h4">Conditions across sources</h3>
+        <ul class="spr-list">
+        {% for c in spr.conditions %}
+          <li>
+            <div><span class="src" title="{{ c.source_long }}">{{ c.source }}</span> {{ c.display }} <span class="muted small mono">{{ c.system }} {{ c.code }}</span></div>
+            {% for code, text in c.flags %}<div class="dq {{ code }}">{{ text }}</div>{% endfor %}
+          </li>
+        {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+      {% if spr.medicines %}
+      <div>
+        <h3 class="h4">Current medicines</h3>
+        <ul class="spr-list">{% for m in spr.medicines %}<li><span class="src">{{ m.source }}</span> {{ m.name }}<div class="muted small">{{ m.dose }}</div></li>{% endfor %}</ul>
+        {% if spr.medicines|length >= 5 %}<p class="dq possible-duplicate">{{ spr.medicines|length }} regular medicines: consider a structured medication review.</p>{% endif %}
+      </div>
+      {% endif %}
+      {% if spr.results or spr.immunisations %}
+      <div>
+        {% if spr.results %}
+        <h3 class="h4">Latest results</h3>
+        <ul class="spr-list">{% for r in spr.results %}<li><span class="src">{{ r.latest.source }}</span> {{ r.name }} <strong>{{ r.latest.value }} {{ r.latest.unit }}</strong>
+          {% if r.previous %}{% set d = r.latest.value - r.previous.value %}<span class="trend">{{ '▲' if d > 0 else '▼' if d < 0 else '●' }} from {{ r.previous.value }}</span>{% endif %}
+          <div class="muted small">{{ r.latest.date }}</div></li>{% endfor %}</ul>
+        {% endif %}
+        {% if spr.immunisations %}
+        <h3 class="h4">Vaccinations</h3>
+        <ul class="spr-list">{% for i in spr.immunisations %}<li><span class="src">{{ i.source }}</span> {{ i.name }} <span class="muted small">{{ i.date }}</span></li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+      {% endif %}
+      <div>
+        {% if spr.admissions %}
+        <h3 class="h4">Hospital admissions</h3>
+        <ul class="spr-list">{% for a in spr.admissions %}<li><span class="src">{{ a.source }}</span> {{ a.reason }}<div class="muted small">{{ a.where }} · {{ a.start }} to {{ a.end }}</div></li>{% endfor %}</ul>
+        {% endif %}
+        <h3 class="h4">Allergies</h3>
+        <ul class="spr-list">{% for a in spr.allergies %}<li><span class="src">{{ a.source }}</span> {{ a.name }}</li>{% else %}<li class="muted">None returned.</li>{% endfor %}</ul>
+      </div>
+    </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card" id="team">
+  <div class="card-head"><h2>Care team</h2><span class="muted small">{{ involved_ids|length }} teams actively involved</span></div>
+  <table>
+    <thead><tr><th>Team</th><th>Sector</th><th>Role</th><th>Since</th><th>Reason</th><th></th></tr></thead>
+    <tbody>
+    {% for i in p.involvements|sort(attribute='status') %}
+      <tr class="{{ 'faded' if i.status != 'Active' }}">
+        <td><strong>{{ i.team.name }}</strong></td><td class="muted">{{ i.team.sector }}</td>
+        <td>{{ i.role }}</td><td>{{ i.start_date|d }}{% if i.end_date %} to {{ i.end_date|d }}{% endif %}</td>
+        <td class="small">{{ i.reason }}</td>
+        <td>{% if i.status == 'Active' and i.role != 'Registered GP' %}<form method="post" action="/involvements/{{ i.id }}/discharge"><button class="btn small ghost">Discharge</button></form>{% elif i.status != 'Active' %}<span class="muted small">Discharged</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <details>
+    <summary>Add a team directly</summary>
+    <form method="post" action="/patients/{{ p.id }}/involvements" class="form-grid">
+      <label>Team<select name="team_id">{% for t in teams if t.id not in involved_ids %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+      <label>Role<select name="role"><option>Contributing</option><option>Lead</option></select></label>
+      <label class="wide">Reason<input name="reason" placeholder="Why is this team joining the care team?"></label>
+      <button class="btn" type="submit">Add to care team</button>
+    </form>
+    <p class="muted small">Agreed in an MDT, for example. Otherwise send a referral so the receiving team can accept it.</p>
+  </details>
+</section>
+
+<section class="card" id="plan">
+  {% set cp = p.care_plan %}
+  <div class="card-head"><h2>Personalised care and support plan</h2>{{ plan(p) }}</div>
+  {% if patient_update %}
+  <div class="patient-voice">
+    <strong>{{ p.given_name }} has updated "what matters to me" in their own record</strong>
+    <blockquote>“{{ patient_update.text }}”</blockquote>
+    <p class="small muted">Contributed through the patient view of the SPR on {{ patient_update.time.replace('T', ' ') }}. Adopting it replaces the current statement and republishes the plan.</p>
+    <form method="post" action="/patients/{{ p.id }}/spr/accept"><input type="hidden" name="text" value="{{ patient_update.text }}"><button class="btn small">Adopt into the plan</button></form>
+  </div>
+  {% endif %}
+  {% if spr_enabled() and cp %}
+  <div class="spr-status">
+    <span class="spr-badge">SPR</span>
+    {% if cp.spr_version %}Published to the Single Patient Record as version {{ cp.spr_version }} on {{ cp.spr_published_at|dt }}. The person and every connected service can see it.
+    {% else %}Not yet published to the Single Patient Record, so only this application can see it.{% endif %}
+    <form method="post" action="/patients/{{ p.id }}/spr/publish" style="display:inline"><button class="btn small ghost">{{ 'Republish' if cp.spr_version else 'Publish now' }}</button></form>
+    <a class="small" href="{{ spr_public_url }}/patient-view/{{ p.nhs_number }}" target="_blank">Open the person's view</a>
+  </div>
+  {% endif %}
+  {% if cp %}
+  <blockquote class="matters"><span>What matters to me</span>{{ cp.what_matters or 'Not yet recorded.' }}</blockquote>
+  <dl class="kv cols">
+    <dt>Agreed</dt><dd>{{ cp.agreed_date|d or 'Not agreed' }}</dd>
+    <dt>Review by</dt><dd>{{ due(cp.review_date) }}</dd>
+    <dt>Advance care plan</dt><dd>{{ 'Yes' if cp.advance_care_plan else 'No' }}</dd>
+    <dt>ReSPECT form</dt><dd>{{ 'Yes' if cp.respect_form else 'No' }}</dd>
+    {% if cp.preferred_place_of_death %}<dt>Preferred place of death</dt><dd>{{ cp.preferred_place_of_death }}</dd>{% endif %}
+    <dt>Last updated</dt><dd>{{ cp.updated_at|dt }}{% if cp.updated_by %} by {{ cp.updated_by.name }}{% endif %}</dd>
+  </dl>
+  <h3 class="h4">Goals and actions</h3>
+  <table>
+    <thead><tr><th>Goal</th><th>Owning team</th><th>Target</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for g in cp.goals %}
+      <tr><td>{{ g.description }}</td><td>{{ g.owner_team.name }}</td><td>{{ g.target_date|d }}</td>
+        <td><form method="post" action="/goals/{{ g.id }}/status" class="row-form"><select name="status" onchange="this.form.submit()" aria-label="Goal status">{% for s in ['Not started','In progress','Achieved'] %}<option {{ 'selected' if g.status == s }}>{{ s }}</option>{% endfor %}</select><noscript><button class="btn small">Save</button></noscript></form></td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No goals yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No care plan yet. People with complex needs should have an agreed plan; start one below.</p>
+  {% endif %}
+  <div class="grid-2 tight">
+    <details {{ 'open' if not cp }}>
+      <summary>{{ 'Edit plan' if cp else 'Start a care plan' }}</summary>
+      <form method="post" action="/patients/{{ p.id }}/careplan" class="form-grid">
+        <label class="wide">What matters to the person, in their words<textarea name="what_matters" rows="3">{{ cp.what_matters if cp else '' }}</textarea></label>
+        <label>Status<select name="status">{% for s in ['Draft','Agreed'] %}<option {{ 'selected' if cp and cp.status == s }}>{{ s }}</option>{% endfor %}</select></label>
+        <label>Review by<input type="date" name="review_date" value="{{ cp.review_date.isoformat() if cp and cp.review_date else '' }}"></label>
+        <label class="check"><input type="checkbox" name="advance_care_plan" {{ 'checked' if cp and cp.advance_care_plan }}> Advance care plan in place</label>
+        <label class="check"><input type="checkbox" name="respect_form" {{ 'checked' if cp and cp.respect_form }}> ReSPECT form completed</label>
+        <label>Preferred place of death<select name="preferred_place_of_death"><option value="">Not discussed</option>{% for s in ['Home','Hospice','Care home','Hospital'] %}<option {{ 'selected' if cp and cp.preferred_place_of_death == s }}>{{ s }}</option>{% endfor %}</select></label>
+        <button class="btn" type="submit">Save care plan</button>
+      </form>
+    </details>
+    <details>
+      <summary>Add a goal</summary>
+      <form method="post" action="/patients/{{ p.id }}/goals" class="form-grid">
+        <label class="wide">Goal<input name="description" required></label>
+        <label>Owning team<select name="owner_team_id">{% for t in teams %}<option value="{{ t.id }}" {{ 'selected' if t.id == user.team_id }}>{{ t.name }}</option>{% endfor %}</select></label>
+        <label>Target date<input type="date" name="target_date"></label>
+        <button class="btn" type="submit">Add goal</button>
+      </form>
+    </details>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="card" id="referrals">
+    <h2>Referrals</h2>
+    <ul class="rows">
+      {% for rf in referrals %}
+      <li class="stack">
+        <div>{{ urgency(rf.urgency) }} <strong>{{ rf.from_team.short_name }} → {{ rf.to_team.name }}</strong> <span class="status {{ rf.status|lower }}">{{ rf.status }}</span></div>
+        <div class="small">{{ rf.reason }}</div>
+        <div class="muted small">{{ rf.created_at|dt }}{% if rf.created_by %} by {{ rf.created_by.name }}{% endif %}{% if rf.response_note %} · Response: {{ rf.response_note }}{% endif %}</div>
+        {% if rf.status in ['Pending','Accepted'] and rf.to_team_id == user.team_id %}
+        <form method="post" action="/referrals/{{ rf.id }}/respond" class="row-form">
+          <input name="note" placeholder="Note (optional)" aria-label="Response note">
+          {% if rf.status == 'Pending' %}<button class="btn small" name="action" value="accept">Accept</button><button class="btn small ghost" name="action" value="decline">Decline</button>
+          {% else %}<button class="btn small" name="action" value="complete">Complete</button>{% endif %}
+        </form>
+        {% endif %}
+      </li>
+      {% else %}<li class="muted">No referrals.</li>{% endfor %}
+    </ul>
+    <details>
+      <summary>Make a referral</summary>
+      <form method="post" action="/patients/{{ p.id }}/referrals" class="form-grid">
+        <label>To<select name="to_team_id">{% for t in teams if t.id != user.team_id %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+        <label>Urgency<select name="urgency"><option>Routine</option><option>Soon</option><option>Urgent</option></select></label>
+        <label class="wide">Reason<textarea name="reason" rows="3" required></textarea></label>
+        <button class="btn" type="submit">Send referral</button>
+      </form>
+    </details>
+  </section>
+
+  <section class="card" id="tasks">
+    <h2>Tasks</h2>
+    <ul class="rows">
+      {% for t in open_tasks %}
+      <li>
+        <div>{{ t.title }}<div class="muted small">{{ t.team.name }}{% if t.assignee %} · {{ t.assignee.name }}{% endif %} · {{ t.source }}</div></div>
+        <div class="right-col">{{ due(t.due_date) }}<form method="post" action="/tasks/{{ t.id }}/complete"><button class="btn small ghost">Done</button></form></div>
+      </li>
+      {% else %}<li class="muted">No open tasks.</li>{% endfor %}
+    </ul>
+    {% if done_tasks %}<p class="muted small">{{ done_tasks|length }} completed task(s).</p>{% endif %}
+    <details>
+      <summary>Add a task</summary>
+      <form method="post" action="/patients/{{ p.id }}/tasks" class="form-grid">
+        <label class="wide">Task<input name="title" required></label>
+        <label>Team<select name="team_id">{% for t in teams %}<option value="{{ t.id }}" {{ 'selected' if t.id == user.team_id }}>{{ t.name }}</option>{% endfor %}</select></label>
+        <label>Assign to<select name="assignee_id"><option value="">Unassigned</option>{% for s in staff %}<option value="{{ s.id }}">{{ s.name }} ({{ s.team.short_name }})</option>{% endfor %}</select></label>
+        <label>Due<input type="date" name="due_date"></label>
+        <button class="btn" type="submit">Add task</button>
+      </form>
+    </details>
+  </section>
+</div>
+
+<div class="grid-2">
+  <section class="card" id="timeline">
+    <h2>Shared timeline</h2>
+    <details>
+      <summary>Record a contact</summary>
+      <form method="post" action="/patients/{{ p.id }}/contacts" class="form-grid">
+        <label>Type<select name="contact_type">{% for c in ['Home visit','Telephone','Clinic','Video','Care home visit'] %}<option>{{ c }}</option>{% endfor %}</select></label>
+        <label class="wide">Summary<textarea name="summary" rows="3" required></textarea></label>
+        <button class="btn" type="submit">Record contact</button>
+      </form>
+    </details>
+    <ol class="timeline">
+      {% for c in p.contacts %}
+      <li><div class="when">{{ c.occurred_at|dt }}</div><div><strong>{{ c.contact_type }}</strong> · {{ c.practitioner.name }}, {{ c.practitioner.team.short_name }}<p>{{ c.summary }}</p></div></li>
+      {% else %}<li class="muted">No contacts recorded.</li>{% endfor %}
+    </ol>
+  </section>
+  <section class="card" id="mdt">
+    <h2>MDT discussions</h2>
+    <ul class="rows">
+      {% for c in p.mdt_cases|sort(attribute='meeting.scheduled_for', reverse=True) %}
+      <li class="stack"><div><a href="/mdt/{{ c.meeting_id }}"><strong>{{ c.meeting.scheduled_for|d }}</strong></a> <span class="status {{ c.status|lower }}">{{ c.status }}</span></div>
+        <div class="small">{{ c.reason }}</div>
+        {% if c.outcome %}<div class="small"><strong>Outcome:</strong> {{ c.outcome }}</div>{% endif %}</li>
+      {% else %}<li class="muted">Not yet discussed at an MDT.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

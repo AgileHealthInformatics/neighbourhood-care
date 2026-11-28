@@ -1,0 +1,7 @@
+{% macro status(s) -%}<span class="pill st-{{ s }}">{{ s }}</span>{%- endmacro %}
+{% macro layer(l) -%}<span class="pill ly-{{ l.split(' ')[0] }}">{{ l }}</span>{%- endmacro %}
+{% macro fid(f) -%}<span class="pill fd-{{ f }}" title="{{ FIDELITY[f] }}">{{ f }}</span>{%- endmacro %}
+{% macro cstat(s) -%}<span class="pill cs-{{ s|replace(' ', '-') }}">{{ s }}</span>{%- endmacro %}
+{% macro met(q) -%}{% if q.met is true %}<span class="pill met-yes">Met</span>{% elif q.met is false %}<span class="pill met-no">Not met</span>{% else %}<span class="pill met-na">{{ 'Qualitative' if q.threshold is none else 'No data' }}</span>{% endif %}{%- endmacro %}
+{% macro el(id) -%}<a href="/elements/{{ id }}">{{ ELS[id].name }}</a> <span class="muted small mono">{{ id }}</span>{%- endmacro %}
+{% macro bar(pct, threshold=None) -%}{% if pct is not none %}<div class="bar {{ 'bad' if threshold and pct < threshold else '' }}"><span style="width:{{ pct }}%"></span></div>{% endif %}{%- endmacro %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "macros.html" import met, bar %}
+{% block title %}Decision contexts{% endblock %}
+{% block content %}
+<h1>Decision contexts</h1>
+<p class="muted" style="max-width:900px">Data quality depends on purpose. Each context names a care decision, the data elements it relies on, and what "good enough" means for that decision. The catalogue measures each requirement against the data.</p>
+{% for dc in C.DECISION_CONTEXTS %}
+<section class="card">
+  <h2><a href="/contexts/{{ dc.id }}">{{ dc.name }}</a> <span class="mono small muted">{{ dc.id }}</span></h2>
+  <p class="small"><strong>Decision point:</strong> {{ dc.decision_point }}. {{ dc.description }}</p>
+  <table><tbody>{% for q in r.requirements if q.context == dc.id %}<tr><td class="small" style="width:45%">{{ q.text }}</td>
+    <td class="small">{% if q.pct is not none %}{{ q.pct }}%{% if q.threshold %} <span class="muted">of {{ q.threshold|int }}% required</span>{% endif %}{% else %}<span class="muted">{{ q.note }}</span>{% endif %}</td>
+    <td style="width:140px">{{ bar(q.pct, q.threshold) }}</td><td>{{ met(q) }}</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Exports{% endblock %}
+{% block content %}
+<h1>Exports and API</h1>
+<section class="card">
+  <table><thead><tr><th>Export</th><th>Format</th><th>Contents</th></tr></thead><tbody>
+    <tr><td><a href="/export/catalogue.json">catalogue.json</a></td><td>JSON</td><td class="small">The whole registry (implementations, object classes, concepts, value domains, data elements with bindings and history, value maps, decision contexts) and the latest conformance report.</td></tr>
+    <tr><td><a href="/export/data-elements.csv">data-elements.csv</a></td><td>CSV</td><td class="small">One row per data element with its concept, value domain, layer, status, steward, definition and implementations.</td></tr>
+    <tr><td><a href="/export/bindings.csv">bindings.csv</a></td><td>CSV</td><td class="small">One row per implementation binding with fidelity, completeness and conformance result.</td></tr>
+    <tr><td><a href="/export/sparx-ea.csv">sparx-ea-import.csv</a></td><td>CSV</td><td class="small">Object classes, value domains and data elements as classes with stereotypes, packages and tagged-value columns, shaped for a CSV plus JScript import into Sparx Enterprise Architect.</td></tr>
+  </tbody></table>
+</section>
+<section class="card">
+  <h2>JSON API</h2>
+  <ul class="small mono"><li><a href="/api/elements">GET /api/elements</a></li><li>GET /api/elements/{identifier}</li><li><a href="/api/conformance">GET /api/conformance</a></li></ul>
+  <p class="small">OpenAPI documentation: <a href="/docs">/docs</a>.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "macros.html" import due %}
+{% block title %}Tasks{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Tasks</h1><p class="muted">Actions arising from care plans, referrals and MDT discussions.</p></div></div>
+<nav class="tabs">
+  <a href="?scope=team&show={{ show }}" class="{{ 'on' if scope == 'team' }}">{{ user.team.name }}</a>
+  <a href="?scope=mine&show={{ show }}" class="{{ 'on' if scope == 'mine' }}">Assigned to me</a>
+  <span class="sep"></span>
+  <a href="?scope={{ scope }}&show=open" class="{{ 'on' if show == 'open' }}">Open</a>
+  <a href="?scope={{ scope }}&show=all" class="{{ 'on' if show == 'all' }}">All</a>
+</nav>
+<section class="card flush">
+<table>
+  <thead><tr><th>Task</th><th>Person</th><th>Assigned to</th><th>Source</th><th>Due</th><th></th></tr></thead>
+  <tbody>
+  {% for t in items %}
+    <tr class="{{ 'faded' if t.status == 'Done' }}">
+      <td>{{ t.title }}</td>
+      <td>{% if basis[t.patient_id] %}<a href="/patients/{{ t.patient.id }}">{{ t.patient.full_name }}</a>{% else %}<span class="restricted">Restricted record</span>{% endif %}</td>
+      <td class="small">{{ t.assignee.name if t.assignee else 'Unassigned' }}</td>
+      <td class="small">{{ t.source }}</td>
+      <td>{% if t.status == 'Done' %}<span class="muted">Done</span>{% else %}{{ due(t.due_date) }}{% endif %}</td>
+      <td>{% if t.status == 'Open' %}<form method="post" action="/tasks/{{ t.id }}/complete"><button class="btn small ghost">Done</button></form>{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="6" class="muted">Nothing to do here.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</section>
+{% endblock %}

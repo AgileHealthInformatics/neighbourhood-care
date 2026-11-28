@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros.html" import fid, cstat, bar %}
+{% block title %}Conformance{% endblock %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:end;gap:1rem;flex-wrap:wrap">
+  <div><h1>Conformance</h1><p class="muted">Last run {{ r.run_at.strftime('%d %b %Y, %H:%M') }} against: <strong>{{ r.source }}</strong>; the simulated SPR's base content; and the FHIR the application generates ({% for k, n in r.counts.fhir_resources.items() %}{{ k }} {{ n }}{{ ', ' if not loop.last }}{% endfor %} resources).</p></div>
+  <form method="post" action="/recheck"><button class="btn">Re-run checks</button></form>
+</div>
+<div class="grid">
+  <section class="card">
+    <h2>Neighbourhood database schema coverage</h2>
+    <dl class="kv">
+      <dt>Columns in the application model</dt><dd>{{ r.schema.columns }}</dd>
+      <dt>Structural (keys and audit columns)</dt><dd>{{ r.schema.structural }}</dd>
+      <dt>Described by a data element</dt><dd>{{ r.schema.bound }} ({{ r.schema.coverage }}% of describable columns)</dd>
+      <dt>Undocumented</dt><dd>{% for t, c in r.schema.undocumented %}<span class="pill cs-nonconforming mono">{{ t }}.{{ c }}</span>{% else %}None{% endfor %}</dd>
+      <dt>Bindings to missing columns</dt><dd>{% for t, c, d in r.schema.orphan_bindings %}<span class="pill cs-nonconforming">{{ t }}.{{ c }} ({{ d }})</span>{% else %}None{% endfor %}</dd>
+      <dt>Model columns missing from database</dt><dd>{% for t, c in r.schema.model_not_in_db %}<span class="pill cs-nonconforming">{{ t }}.{{ c }}</span>{% else %}None{% endfor %}</dd>
+    </dl>
+  </section>
+  <section class="card">
+    <h2>Binding results</h2>
+    {% set counts = {} %}
+    <table><tbody>{% for s in ['ok', 'nonconforming', 'missing', 'no data', 'not checked'] %}{% set n = r.bindings|selectattr('status', 'equalto', s)|list|length %}<tr><td>{{ cstat(s) }}</td><td class="num"><a href="/conformance?status={{ s|urlencode }}">{{ n }}</a></td></tr>{% endfor %}</tbody></table>
+    <p class="small muted">Values are tested against the registered value domain: permissible values, NHS number Modulus 11, SNOMED CT Verhoeff, LOINC Mod 10, ICD-10, postcode and date formats. Narrative (text) bindings are checked for presence only.</p>
+  </section>
+</div>
+<form class="card filters" method="get" style="margin-top:1.2rem">
+  <label>Result<select name="status"><option value="">Any</option>{% for s in ['ok', 'nonconforming', 'missing', 'no data', 'not checked'] %}<option {{ 'selected' if f.status == s }}>{{ s }}</option>{% endfor %}</select></label>
+  <label>Implementation<select name="impl"><option value="">Any</option>{% for i in C.IMPLEMENTATIONS %}<option value="{{ i.id }}" {{ 'selected' if f.impl == i.id }}>{{ i.id }}</option>{% endfor %}</select></label>
+  <button class="btn">Filter</button>
+</form>
+<section class="card flush">
+<table>
+  <thead><tr><th>Data element</th><th>Implementation</th><th>Path</th><th>Fidelity</th><th>Completeness</th><th>Result</th></tr></thead>
+  <tbody>{% for b in items %}<tr>
+    <td class="small"><a href="/elements/{{ b.de }}">{{ ELS[b.de].name }}</a></td><td class="small">{{ b.impl }}</td><td class="mono small">{{ b.path }}</td><td>{{ fid(b.fidelity) }}</td>
+    <td class="small">{% if b.completeness is not none %}{{ b.completeness }}% <span class="muted">({{ b.populated }}/{{ b.population }})</span>{{ bar(b.completeness) }}{% endif %}</td>
+    <td>{{ cstat(b.status) }}{% if b.examples %}<div class="small">e.g. {{ b.examples|join(', ') }}</div>{% endif %}{% if b.note %}<div class="small muted">{{ b.note }}</div>{% endif %}</td></tr>{% endfor %}</tbody>
+</table>
+</section>
+{% endblock %}

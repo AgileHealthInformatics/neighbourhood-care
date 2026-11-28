@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, layer, fid %}
+{% block title %}Data elements{% endblock %}
+{% block content %}
+<h1>Data elements</h1>
+<p class="muted">{{ items|length }} of {{ C.DATA_ELEMENTS|length }} shown.</p>
+<form class="card filters" method="get">
+  <label>Search<input name="q" value="{{ f.q }}" placeholder="Name, definition or identifier"></label>
+  <label>Object class<select name="oc"><option value="">Any</option>{% for o in C.OBJECT_CLASSES %}<option value="{{ o.id }}" {{ 'selected' if f.oc == o.id }}>{{ o.name }}</option>{% endfor %}</select></label>
+  <label>Layer<select name="layer"><option value="">Any</option>{% for l in LAYERS %}<option {{ 'selected' if f.layer == l }}>{{ l }}</option>{% endfor %}</select></label>
+  <label>Status<select name="status"><option value="">Any</option>{% for s in STATUSES %}<option {{ 'selected' if f.status == s }}>{{ s }}</option>{% endfor %}</select></label>
+  <label>Implemented in<select name="impl"><option value="">Any</option>{% for i in C.IMPLEMENTATIONS %}<option value="{{ i.id }}" {{ 'selected' if f.impl == i.id }}>{{ i.id }}</option>{% endfor %}</select></label>
+  <label>Fidelity<select name="fidelity"><option value="">Any</option>{% for k in FIDELITY %}<option {{ 'selected' if f.fidelity == k }}>{{ k }}</option>{% endfor %}</select></label>
+  <button class="btn">Filter</button> <a class="btn ghost" href="/elements">Clear</a>
+</form>
+<section class="card flush">
+<table>
+  <thead><tr><th>Identifier</th><th>Name</th><th>Value domain</th><th>Layer</th><th>Status</th><th>Implementations</th></tr></thead>
+  <tbody>
+  {% for e in items %}
+  <tr>
+    <td class="mono small">{{ e.id }}</td>
+    <td><a href="/elements/{{ e.id }}"><strong>{{ e.name }}</strong></a><div class="small muted">{{ e.definition }}</div></td>
+    <td class="small"><a href="/value-domains/{{ e.vd }}">{{ VDS[e.vd].name }}</a></td>
+    <td>{{ layer(e.layer) }}</td><td>{{ status(e.status) }}</td>
+    <td>{% for b in e.bindings %}<span class="pill fd-{{ b.fidelity }}" title="{{ b.path }} ({{ b.fidelity }})">{{ b.impl }}</span>{% else %}<span class="muted small">Not implemented</span>{% endfor %}</td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">No data elements match.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</section>
+{% endblock %}

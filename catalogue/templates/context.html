@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "macros.html" import met, el, bar, status %}
+{% block title %}{{ dc.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/contexts">Decision contexts</a></p>
+<h1>{{ dc.name }}</h1>
+<p><span class="mono">{{ dc.id }}</span> · owner: {{ dc.owner }} · decision point: {{ dc.decision_point }}</p>
+<p class="def">{{ dc.description }}</p>
+<section class="card">
+  <h2>Fitness-for-purpose requirements</h2>
+  <table><thead><tr><th>Requirement</th><th>Measured</th><th></th><th>Result</th><th>Elements</th></tr></thead><tbody>
+  {% for q in r.requirements if q.context == dc.id %}{% set req = dc.requirements|selectattr('id', 'equalto', q.requirement)|first %}
+  <tr><td><strong>{{ q.requirement }}</strong> {{ q.text }}{% if q.note %}<div class="small muted">{{ q.note }}</div>{% endif %}</td>
+    <td class="small">{% if q.pct is not none %}{{ q.pct }}% <span class="muted">({{ q.numerator }}/{{ q.denominator }}) of {{ q.threshold|int }}%</span>{% else %}<span class="muted">Not measured</span>{% endif %}</td>
+    <td style="width:130px">{{ bar(q.pct, q.threshold) }}</td><td>{{ met(q) }}</td>
+    <td class="small">{% for x in req.elements %}<div>{{ el(x) }}</div>{% endfor %}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+<div class="grid">
+  <section class="card"><h2>Inputs</h2><ul class="small">{% for x in dc.inputs %}<li>{{ el(x) }} {{ status(ELS[x].status) }}</li>{% endfor %}</ul></section>
+  <section class="card"><h2>Outputs</h2><ul class="small">{% for x in dc.outputs %}<li>{{ el(x) }} {{ status(ELS[x].status) }}</li>{% else %}<li class="muted">A measure or judgement rather than a stored value.</li>{% endfor %}</ul></section>
+</div>
+{% endblock %}

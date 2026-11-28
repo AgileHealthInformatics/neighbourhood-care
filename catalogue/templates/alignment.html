@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "macros.html" import status %}
+{% block title %}Alignment{% endblock %}
+{% block content %}
+<h1>Alignment across systems</h1>
+<p class="muted" style="max-width:900px">Each row is a registered data element; each column a system or interface. A cell shows how faithfully that implementation carries the registered meaning. Where an element has several bindings in one system, the weakest is shown.</p>
+<form class="card filters" method="get">
+  <label>Object class<select name="oc"><option value="">Any</option>{% for o in C.OBJECT_CLASSES %}<option value="{{ o.id }}" {{ 'selected' if f.oc == o.id }}>{{ o.name }}</option>{% endfor %}</select></label>
+  <label style="flex-direction:row;align-items:center;gap:.4rem"><input type="checkbox" name="shared" value="1" {{ 'checked' if f.shared }}> Only elements in two or more systems</label>
+  <button class="btn">Apply</button>
+  <span class="small">{% for k in FIDELITY %}<span class="pill fd-{{ k }}" title="{{ FIDELITY[k] }}">{{ k }}</span>{% endfor %}</span>
+</form>
+<section class="card flush">
+<table class="matrix">
+  <thead><tr><th>Data element</th><th>Status</th>{% for i in C.IMPLEMENTATIONS %}<th class="rot" title="{{ i.name }}">{{ i.id }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for e, cells in rows %}<tr>
+    <td><a href="/elements/{{ e.id }}">{{ e.name }}</a></td><td>{{ status(e.status) }}</td>
+    {% for i in C.IMPLEMENTATIONS %}<td class="cell">{% if i.id in cells %}{% set b = cells[i.id] %}{% set res = by_binding[(e.id, b.impl, b.path)] %}<span class="pill fd-{{ b.fidelity }}" title="{{ b.path }}">{{ b.fidelity }}</span>{% if res.status in ('nonconforming', 'missing') %}<span class="pill cs-nonconforming" title="{{ res.examples|join(', ') }}">!</span>{% endif %}{% endif %}</td>{% endfor %}
+  </tr>{% endfor %}</tbody>
+</table>
+</section>
+{% endblock %}

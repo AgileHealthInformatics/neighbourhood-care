@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Neighbourhood Care Coordinator</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<div class="poc">Proof of concept. Every person, team and record in this application is synthetic. Not for clinical use.</div>
+<header class="top">
+  <a class="brand" href="/">
+    <span class="mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="30" height="30"><circle cx="16" cy="16" r="15" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="9" r="3" fill="currentColor"/><circle cx="9" cy="20" r="3" fill="currentColor"/><circle cx="23" cy="20" r="3" fill="currentColor"/><path d="M16 12 L9 17 M16 12 L23 17 M12 20 H20" stroke="currentColor" stroke-width="1.6"/></svg>
+    </span>
+    <span><strong>Neighbourhood Care Coordinator</strong>{% if user %}<small>{{ user.team.neighbourhood.name }}</small>{% endif %}</span>
+  </a>
+  {% if user %}
+  <nav aria-label="Main">
+    <a href="/" class="{{ 'on' if active == 'dashboard' }}">Overview</a>
+    <a href="/patients" class="{{ 'on' if active == 'patients' }}">Patients</a>
+    <a href="/referrals" class="{{ 'on' if active == 'referrals' }}">Referrals</a>
+    <a href="/tasks" class="{{ 'on' if active == 'tasks' }}">Tasks</a>
+    <a href="/mdt" class="{{ 'on' if active == 'mdt' }}">MDT</a>
+    <a href="/teams" class="{{ 'on' if active == 'teams' }}">Teams</a>
+    <a href="/audit" class="{{ 'on' if active == 'audit' }}">Audit</a>
+  </nav>
+  <div class="who">
+    <span><strong>{{ user.name }}</strong><small>{{ user.role }} · {{ user.team.short_name }}</small></span>
+    <a href="/login" class="btn ghost small">Switch user</a>
+  </div>
+  {% endif %}
+</header>
+{% if msg %}<div class="flash" role="status">{{ msg }}</div>{% endif %}
+<main id="main">
+{% block content %}{% endblock %}
+</main>
+<footer>
+  <span>Neighbourhood Care Coordinator v0.1 · proof of concept for integrated neighbourhood teams</span>
+  <span>{% if catalogue_url %}<a href="{{ catalogue_url }}">Metadata catalogue</a> · {% endif %}<a href="/docs">API documentation</a> · FHIR R4 (UK Core shaped) export on each record</span>
+</footer>
+</body>
+</html>

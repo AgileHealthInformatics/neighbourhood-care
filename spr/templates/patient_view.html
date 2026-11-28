@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% set p = rec.Patient[0] %}
+{% block title %}{{ p.name[0].given[0] }} {{ p.name[0].family }}{% endblock %}
+{% block content %}
+{% if saved %}<div class="flash">Thank you. Your update has been shared with the people involved in your care.</div>{% endif %}
+<h1>{{ p.name[0].given[0] }} {{ p.name[0].family }}</h1>
+<p class="muted">NHS number <span class="mono">{{ nhs[:3] }} {{ nhs[3:6] }} {{ nhs[6:] }}</span> · born {{ p.birthDate }} · GP: {{ p.generalPractitioner[0].display }}</p>
+
+<section class="card">
+  <h2>My care and support plan</h2>
+  {% if cp and cp.get('description') %}
+    <div class="matters"><span>What matters to me (as recorded by my care team)</span>{{ cp.description }}</div>
+    {% for c in cp.get('contained', []) if c.resourceType == 'Goal' %}
+      {% if loop.first %}<p><strong>What we are working on together</strong></p><ul>{% endif %}
+      <li>{{ c.description.text }} <span class="muted small">{{ c.note[0].text if c.note }}</span></li>
+      {% if loop.last %}</ul>{% endif %}
+    {% endfor %}
+    <p class="small muted">Shared by {{ cp.get('author', {}).get('display', 'your care team') }} · version {{ cp.meta.versionId }} · {{ cp.meta.lastUpdated.replace('T', ' ') }}{% if cp.get('period', {}).get('end') %} · review by {{ cp.period.end }}{% endif %}</p>
+  {% else %}
+    <p class="muted">Your care team has not shared a care plan yet.</p>
+  {% endif %}
+  {% for nt in (cp.note if cp else []) if nt.authorReference and nt.authorReference.type == 'Patient' %}
+    {% if loop.first %}<p><strong>Updates I have shared</strong></p>{% endif %}
+    <p class="small">“{{ nt.text }}” <span class="muted">· {{ nt.time.replace('T', ' ') }}</span></p>
+  {% endfor %}
+  <form method="post" action="/patient-view/{{ nhs }}/what-matters">
+    <label for="wm"><strong>Tell your care team what matters to you now</strong></label>
+    <textarea id="wm" name="text" rows="3" required></textarea>
+    <p><button class="btn">Share with my care team</button></p>
+  </form>
+</section>
+
+<div class="grid">
+  <section class="card">
+    <h2>My conditions</h2>
+    <ul>{% for c in conditions %}<li>{{ c.code.text }} <span class="muted small">· {{ SOURCES.get(c.meta.source, '') }}</span></li>{% endfor %}</ul>
+  </section>
+  <section class="card">
+    <h2>My medicines</h2>
+    <ul>{% for m in rec.MedicationStatement %}<li>{{ m.medicationCodeableConcept.text }} <span class="muted small">· {{ m.dosage[0].text }}</span></li>{% else %}<li class="muted">None recorded.</li>{% endfor %}</ul>
+  </section>
+  <section class="card">
+    <h2>Test results</h2>
+    <ul>{% for o in rec.Observation|sort(attribute='effectiveDateTime', reverse=True) %}<li>{{ o.code.text }}: <strong>{{ o.valueQuantity.value }} {{ o.valueQuantity.unit }}</strong> <span class="muted small">· {{ o.effectiveDateTime[:10] }}</span></li>{% else %}<li class="muted">None.</li>{% endfor %}</ul>
+  </section>
+  <section class="card">
+    <h2>Vaccinations and hospital stays</h2>
+    <ul>{% for i in rec.Immunization %}<li>{{ i.vaccineCode.text }} <span class="muted small">· {{ i.occurrenceDateTime }}</span></li>{% endfor %}
+    {% for e in rec.Encounter %}<li>Hospital stay: {{ e.reasonCode[0].text }} <span class="muted small">· {{ e.period.start }} to {{ e.period.end }}</span></li>{% endfor %}</ul>
+  </section>
+</div>
+{% endblock %}

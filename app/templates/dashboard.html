@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% from "macros.html" import tier, chips, plan, urgency, due, restricted %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Neighbourhood overview</h1>
+    <p class="muted">{{ user.team.neighbourhood.name }} · population {{ "{:,}".format(user.team.neighbourhood.population) }} · {{ user.team.neighbourhood.contract_model }}</p>
+  </div>
+  <a class="btn" href="/patients/new">Register a patient</a>
+</div>
+
+<section class="kpis">
+  <div class="kpi"><span class="n">{{ patients|length }}</span><span class="l">People on the neighbourhood caseload</span></div>
+  <div class="kpi"><span class="n">{{ complex_|length }}</span><span class="l">People with complex needs</span></div>
+  <div class="kpi {{ 'warn' if coverage < target else 'good' }}">
+    <span class="n">{{ coverage }}%</span>
+    <span class="l">Complex needs with an agreed care plan (ambition {{ target }}% by 2027)</span>
+    <span class="meter"><span style="width: {{ coverage }}%"></span><i style="left: {{ target }}%"></i></span>
+  </div>
+  <div class="kpi {{ 'warn' if overdue_reviews }}"><span class="n">{{ overdue_reviews|length }}</span><span class="l">Care plan reviews overdue</span></div>
+  {% if spr_enabled() %}
+  <div class="kpi spr {{ 'good' if agreed and published|length == agreed|length }}">
+    <span class="n">{{ published|length }}<small> / {{ agreed|length }}</small></span>
+    <span class="l">Agreed plans visible to people and other services through the Single Patient Record</span>
+    <form method="post" action="/spr/publish-all"><button class="btn small">Publish agreed plans to SPR</button></form>
+  </div>
+  {% endif %}
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>Your team's worklist</h2><span class="muted small">{{ user.team.name }}</span></div>
+    <h3 class="h4">Referrals awaiting your team</h3>
+    {% if my_referrals %}
+    <ul class="rows">
+      {% for r in my_referrals %}
+      <li>
+        <div>{{ urgency(r.urgency) }} <a href="/patients/{{ r.patient.id }}">{{ r.patient.full_name }}</a>
+          <div class="muted small">From {{ r.from_team.name }} · {{ r.created_at|dt }}</div></div>
+        <a class="btn small ghost" href="/referrals">Respond</a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">No referrals waiting.</p>{% endif %}
+    <h3 class="h4">Open tasks</h3>
+    {% if my_tasks %}
+    <ul class="rows">
+      {% for t in my_tasks %}
+      <li>
+        <div>{{ t.title }}<div class="muted small">{% if basis[t.patient_id] %}<a href="/patients/{{ t.patient_id }}">{{ t.patient.full_name }}</a>{% else %}Restricted record{% endif %}{% if t.assignee %} · {{ t.assignee.name }}{% endif %}</div></div>
+        {{ due(t.due_date) }}
+      </li>
+      {% endfor %}
+    </ul>
+    <a class="small" href="/tasks">All team tasks</a>
+    {% else %}<p class="muted">No open tasks.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Next MDT</h2>{% if next_mdt %}<a class="small" href="/mdt/{{ next_mdt.id }}">Open case list</a>{% endif %}</div>
+    {% if next_mdt %}
+      <p><strong>{{ next_mdt.title }}</strong><br><span class="muted">{{ next_mdt.scheduled_for|dt }} · {{ next_mdt.location }}</span></p>
+      <p>{{ next_mdt.cases|length }} people listed for discussion.</p>
+    {% else %}<p class="muted">No MDT scheduled. <a href="/mdt">Schedule one</a>.</p>{% endif %}
+    <h3 class="h4">Highest-risk people without an agreed plan</h3>
+    <ul class="rows">
+      {% for p in no_plan %}
+      <li><div>{% if basis[p.id] %}<a href="/patients/{{ p.id }}">{{ p.full_name }}</a>{% else %}{{ restricted(p) }}{% endif %}<div class="small">{{ chips(p) }}</div></div><div>{{ tier(p) }} {{ plan(p) }}</div></li>
+      {% else %}<li class="muted">Every person with complex needs has an agreed plan.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Priority cohorts</h2>
+    <p class="muted small">Cohorts from the Neighbourhood Health Framework. A person can sit in more than one.</p>
+    {% set maxc = (cohort_counts.values()|max) or 1 %}
+    {% for c, n in cohort_counts.items() %}
+    <a class="bar" href="/patients?cohort={{ c|urlencode }}"><span class="bl">{{ c }}</span><span class="bt"><span style="width: {{ (100 * n / maxc)|round }}%"></span></span><span class="bn">{{ n }}</span></a>
+    {% endfor %}
+  </section>
+  <section class="card">
+    <h2>Risk stratification</h2>
+    <p class="muted small">Illustrative additive score from eFI, priority conditions, setting, admissions and living situation.</p>
+    {% set maxt = (tier_counts.values()|max) or 1 %}
+    {% for t, n in tier_counts.items() %}
+    {% set css = {'Very high':'vhigh','High':'high','Moderate':'mod','Low':'low'}[t] %}
+    <a class="bar {{ css }}" href="/patients?tier={{ t|urlencode }}"><span class="bl">{{ t }}</span><span class="bt"><span style="width: {{ (100 * n / maxt)|round }}%"></span></span><span class="bn">{{ n }}</span></a>
+    {% endfor %}
+  </section>
+</div>
+
+<section class="card">
+  <h2>Workload across the neighbourhood team</h2>
+  <table>
+    <thead><tr><th>Team</th><th>Sector</th><th class="num">Active caseload</th><th class="num">Referrals waiting</th><th class="num">Open tasks</th><th class="num">Overdue</th></tr></thead>
+    <tbody>
+    {% for w in workload %}
+      <tr class="{{ 'mine' if w.team.id == user.team_id }}">
+        <td><a href="/patients?team={{ w.team.id }}">{{ w.team.name }}</a></td>
+        <td class="muted">{{ w.team.sector }}</td>
+        <td class="num">{{ w.caseload }}</td><td class="num">{{ w.referrals }}</td><td class="num">{{ w.tasks }}</td>
+        <td class="num">{% if w.overdue %}<span class="due over">{{ w.overdue }}</span>{% else %}0{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

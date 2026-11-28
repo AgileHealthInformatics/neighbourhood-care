@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Choose a user{% endblock %}
+{% block content %}
+<section class="intro">
+  <h1>Who is using the system?</h1>
+  <p class="lede">This proof of concept has no real authentication. Choose a practitioner to act as. What you can see depends on your team's relationship with each person, which is the point of the demonstration: a GP, a social worker and a hospice nurse each see the shared neighbourhood record through their own legitimate relationship.</p>
+</section>
+<div class="login-grid">
+{% for t in teams %}
+  <section class="card">
+    <h2 class="h3">{{ t.name }}</h2>
+    <p class="muted small">{{ t.team_type }} · {{ t.sector }}</p>
+    {% for pr in t.practitioners %}
+    <form method="post" action="/login">
+      <input type="hidden" name="practitioner_id" value="{{ pr.id }}">
+      <button class="person" type="submit"><strong>{{ pr.name }}</strong><span>{{ pr.role }}</span></button>
+    </form>
+    {% endfor %}
+  </section>
+{% endfor %}
+</div>
+{% endblock %}

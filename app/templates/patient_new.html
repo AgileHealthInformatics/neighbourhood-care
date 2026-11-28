@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Register a patient{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Register a patient to the neighbourhood caseload</h1></div>
+<section class="card narrow">
+  <p class="muted">In a live service demographics would come from the Personal Demographics Service (PDS). Here, use a synthetic NHS number from the 999 test range, for example <span class="mono">999 000 0018</span>. The number is checked with the Modulus 11 algorithm.</p>
+  <form method="post" action="/patients" class="form-grid">
+    <label>Given name<input name="given_name" required></label>
+    <label>Family name<input name="family_name" required></label>
+    <label>NHS number<input name="nhs_number" required inputmode="numeric" placeholder="999 000 0018"></label>
+    <label>Date of birth<input type="date" name="date_of_birth" required></label>
+    <label>Sex<select name="sex"><option>Female</option><option>Male</option><option>Unknown</option></select></label>
+    <label>Registered practice<select name="registered_practice_id">{% for t in practices %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+    <label class="wide">Address<input name="address"></label>
+    <label>Postcode<input name="postcode"></label>
+    <label>Phone<input name="phone"></label>
+    <label>Living situation<select name="living_situation">{% for s in ['Lives with family','Lives with partner','Lives alone','Supported housing','Care home'] %}<option>{{ s }}</option>{% endfor %}</select></label>
+    <label>eFI category<select name="efi_category">{% for s in ['Fit','Mild','Moderate','Severe'] %}<option>{{ s }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="housebound"> Housebound</label>
+    <label class="check"><input type="checkbox" name="care_home"> Care home resident</label>
+    <label class="check"><input type="checkbox" name="end_of_life"> Approaching end of life</label>
+    <label class="check"><input type="checkbox" name="consent_to_share" checked> Consents to sharing across the neighbourhood team</label>
+    <button class="btn" type="submit">Register</button>
+  </form>
+</section>
+{% endblock %}

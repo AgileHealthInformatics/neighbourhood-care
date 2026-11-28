@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · Simulated SPR</title>
+<style>
+:root { --ink:#1f2340; --ink2:#575d7d; --line:#dcdff0; --bg:#f4f5fb; --brand:#3b3f8f; --tint:#e8e9f8; --amber:#a86400; --amberT:#fff2dc; --red:#b0261f; --redT:#fbe6e4; --green:#2b7a4b; --greenT:#e3f3e9; }
+* { box-sizing:border-box; }
+body { margin:0; font-family: Arial, Helvetica, sans-serif; color:var(--ink); background:var(--bg); line-height:1.45; font-size:15px; }
+a { color:var(--brand); }
+.sim { background:#1f2340; color:#e6e8ff; font-size:.82rem; text-align:center; padding:.35rem 1rem; }
+header { background:var(--brand); color:#fff; padding:.8rem 1.5rem; display:flex; gap:1.5rem; align-items:center; flex-wrap:wrap; }
+header strong { font-size:1.08rem; } header small { display:block; opacity:.8; font-size:.8rem; }
+header nav { display:flex; gap:.3rem; margin-left:auto; }
+header nav a { color:#fff; text-decoration:none; font-weight:bold; padding:.4rem .7rem; border-radius:6px; }
+header nav a:hover { background:rgba(255,255,255,.12); }
+main { max-width:1200px; margin:0 auto; padding:1.5rem; }
+h1 { font-size:1.55rem; margin:0 0 .3rem; } h2 { font-size:1.1rem; margin:0 0 .7rem; }
+.muted { color:var(--ink2); } .small { font-size:.86rem; }
+.card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:1.1rem 1.25rem; margin-bottom:1.2rem; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(360px,1fr)); gap:1.2rem; }
+.grid .card { margin:0; }
+table { width:100%; border-collapse:collapse; }
+th, td { text-align:left; padding:.5rem .6rem; border-bottom:1px solid var(--line); vertical-align:top; font-size:.9rem; }
+th { font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; color:var(--ink2); }
+.tag { display:inline-block; font-size:.75rem; font-weight:bold; padding:.12rem .5rem; border-radius:999px; background:var(--tint); color:var(--brand); margin:.1rem .2rem .1rem 0; }
+.tag.warn { background:var(--amberT); color:var(--amber); } .tag.bad { background:var(--redT); color:var(--red); } .tag.ok { background:var(--greenT); color:var(--green); }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:1rem; margin-bottom:1.2rem; }
+.kpi { background:#fff; border:1px solid var(--line); border-top:4px solid var(--brand); border-radius:10px; padding:.9rem 1rem; }
+.kpi b { display:block; font-size:1.8rem; } .kpi span { color:var(--ink2); font-size:.86rem; }
+.btn { background:var(--brand); color:#fff; border:0; border-radius:7px; padding:.55rem 1rem; font:inherit; font-weight:bold; cursor:pointer; text-decoration:none; display:inline-block; }
+textarea, input { font:inherit; padding:.5rem; border:2px solid #b9bdd8; border-radius:6px; width:100%; }
+.matters { background:#f6f6fd; border-left:4px solid var(--green); padding:.8rem 1rem; border-radius:0 8px 8px 0; font-size:1.05rem; margin:.5rem 0 1rem; }
+.matters span { display:block; font-size:.74rem; text-transform:uppercase; letter-spacing:.06em; color:var(--green); font-weight:bold; }
+.flash { background:var(--greenT); border-left:5px solid var(--green); padding:.7rem 1rem; font-weight:bold; margin-bottom:1rem; }
+.mono { font-family: Consolas, "Liberation Mono", monospace; font-size:.9em; }
+</style>
+</head>
+<body>
+<div class="sim">Simulated Single Patient Record for demonstration. Synthetic data. This is not an NHS England service and does not represent its design.</div>
+<header>
+  <div><strong>Single Patient Record (simulated)</strong><small>Federated query + central stores · FHIR R4</small></div>
+  <nav><a href="/">SPR console</a><a href="/patient-view">Patient view</a><a href="/docs">FHIR API</a>{% if CATALOGUE_URL %}<a href="{{ CATALOGUE_URL }}">Metadata catalogue</a>{% endif %}</nav>
+</header>
+<main>{% block content %}{% endblock %}</main>
+</body>
+</html>

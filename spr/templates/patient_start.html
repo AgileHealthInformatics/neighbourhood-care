@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Patient view{% endblock %}
+{% block content %}
+<section class="card" style="max-width:640px">
+  <h1>Your health record (simulated patient view)</h1>
+  <p class="muted">Stands in for patient access to the SPR, which the 10 Year Health Plan places in the NHS App from 2028. There is no real login: enter a synthetic NHS number.</p>
+  <form method="get" action="/patient-view"><input name="nhs" placeholder="999 000 0000" aria-label="NHS number"><p><button class="btn">View record</button></p></form>
+  <p class="small muted">Examples: {% for n in sample %}<a href="/patient-view/{{ n }}" class="mono">{{ n }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+</section>
+{% endblock %}

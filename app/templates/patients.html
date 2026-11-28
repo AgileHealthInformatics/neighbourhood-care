@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "macros.html" import tier, chips, plan, restricted %}
+{% block title %}Patients{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Neighbourhood caseload</h1><p class="muted">{{ rows|length }} people shown, highest risk first.</p></div>
+  <a class="btn" href="/patients/new">Register a patient</a>
+</div>
+<form class="filters card" method="get">
+  <label>Search<input name="q" value="{{ f.q }}" placeholder="Name or NHS number"></label>
+  <label>Cohort<select name="cohort"><option value="">Any</option>{% for c in COHORTS %}<option {{ 'selected' if f.cohort == c }}>{{ c }}</option>{% endfor %}</select></label>
+  <label>Risk tier<select name="tier"><option value="">Any</option>{% for t in TIERS %}<option {{ 'selected' if f.tier == t }}>{{ t }}</option>{% endfor %}</select></label>
+  <label>Care team<select name="team"><option value="">Any</option>{% for t in teams %}<option value="{{ t.id }}" {{ 'selected' if f.team == t.id|string }}>{{ t.name }}</option>{% endfor %}</select></label>
+  <label>Show<select name="mine"><option value="">Everyone</option><option value="team" {{ 'selected' if f.mine == 'team' }}>My team's caseload</option><option value="lead" {{ 'selected' if f.mine == 'lead' }}>I am lead professional</option></select></label>
+  <div class="filter-actions"><button class="btn" type="submit">Apply</button><a href="/patients" class="btn ghost">Clear</a></div>
+</form>
+<section class="card flush">
+<table>
+  <thead><tr><th>Person</th><th>NHS number</th><th>Age</th><th>Cohorts</th><th>Risk</th><th>Care team</th><th>Care plan</th><th>Lead professional</th></tr></thead>
+  <tbody>
+  {% for p, basis in rows %}
+    {% if basis %}
+    <tr>
+      <td><a href="/patients/{{ p.id }}"><strong>{{ p.full_name }}</strong></a><div class="muted small">{{ p.living_situation }}</div></td>
+      <td class="mono">{{ p.nhs_number|nhs }}</td>
+      <td>{{ age(p.date_of_birth) }}</td>
+      <td>{{ chips(p) }}</td>
+      <td>{{ tier(p) }}</td>
+      <td>{% for i in p.involvements if i.status == 'Active' %}<span class="team-tag" title="{{ i.team.name }} ({{ i.role }})">{{ i.team.short_name }}</span>{% endfor %}</td>
+      <td>{{ plan(p) }}</td>
+      <td class="small">{{ p.lead_practitioner.name if p.lead_practitioner else '' }}</td>
+    </tr>
+    {% else %}
+    <tr class="masked">
+      <td colspan="2">{{ restricted(p) }}</td>
+      <td colspan="6" class="muted small">No legitimate relationship between your team and this person, and they have not consented to sharing across the neighbourhood team.</td>
+    </tr>
+    {% endif %}
+  {% else %}
+    <tr><td colspan="8" class="muted">No people match those filters.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</section>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import el, fid %}
+{% block title %}{{ m.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/value-domains">Value domains and value maps</a></p>
+<h1>{{ m.name }}</h1>
+<p><span class="mono">{{ m.id }}</span> · steward: {{ m.steward }} · from <a href="/value-domains/{{ m.source_vd }}">{{ VDS[m.source_vd].name }}</a> to <a href="/value-domains/{{ m.target_vd }}">{{ VDS[m.target_vd].name }}</a></p>
+{% if m.note %}<p class="guide">{{ m.note }}</p>{% endif %}
+<section class="card">
+  <table><thead><tr><th>Source value</th><th>Target value</th><th>Equivalence</th><th>Note</th></tr></thead><tbody>
+  {% for row in m.rows %}<tr><td class="mono small">{{ row.source }}</td><td class="mono small">{{ row.target or '(none)' }}</td>
+  <td><span class="pill {{ 'fd-exact' if row.equivalence == 'equivalent' else 'fd-lossy' if row.equivalence in ('wider', 'no equivalent') else 'fd-approximate' }}">{{ row.equivalence }}</span></td><td class="small">{{ row.note }}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+<section class="card">
+  <h2>Where this map is applied</h2>
+  <ul class="small">{% for e, b in used %}<li>{{ el(e.id) }} in {{ b.impl }} at <span class="mono">{{ b.path }}</span> {{ fid(b.fidelity) }}</li>{% else %}<li class="muted">Applied by the SPR at query time.</li>{% endfor %}</ul>
+</section>
+{% endblock %}

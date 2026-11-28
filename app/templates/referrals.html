@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "macros.html" import urgency %}
+{% block title %}Referrals{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Referrals</h1><p class="muted">Requests for support between teams in the neighbourhood, including through the single point of access.</p></div></div>
+<nav class="tabs">
+  <a href="?box=in&status={{ status }}" class="{{ 'on' if box == 'in' }}">Received by {{ user.team.short_name }}</a>
+  <a href="?box=out&status={{ status }}" class="{{ 'on' if box == 'out' }}">Sent by {{ user.team.short_name }}</a>
+  <span class="sep"></span>
+  {% for s in ['Pending','Accepted','Declined','Completed',''] %}<a href="?box={{ box }}&status={{ s }}" class="{{ 'on' if status == s }}">{{ s or 'All' }}</a>{% endfor %}
+</nav>
+<section class="card flush">
+<table>
+  <thead><tr><th>Urgency</th><th>Person</th><th>{{ 'From' if box == 'in' else 'To' }}</th><th>Reason</th><th>Received</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for r in items %}
+    <tr>
+      <td>{{ urgency(r.urgency) }}</td>
+      <td>{% if basis[r.patient_id] %}<a href="/patients/{{ r.patient.id }}">{{ r.patient.full_name }}</a>{% else %}<span class="restricted">Restricted record</span>{% endif %}<div class="muted small mono">{{ r.patient.nhs_number|nhs }}</div></td>
+      <td>{{ r.from_team.name if box == 'in' else r.to_team.name }}</td>
+      <td class="small">{{ r.reason }}{% if r.response_note %}<div class="muted">Response: {{ r.response_note }}</div>{% endif %}</td>
+      <td class="small">{{ r.created_at|dt }}</td>
+      <td><span class="status {{ r.status|lower }}">{{ r.status }}</span></td>
+      <td>
+        {% if box == 'in' and r.status in ['Pending','Accepted'] %}
+        <form method="post" action="/referrals/{{ r.id }}/respond" class="row-form">
+          <input name="note" placeholder="Note" aria-label="Response note">
+          {% if r.status == 'Pending' %}<button class="btn small" name="action" value="accept">Accept</button><button class="btn small ghost" name="action" value="decline">Decline</button>
+          {% else %}<button class="btn small" name="action" value="complete">Complete</button>{% endif %}
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}<tr><td colspan="7" class="muted">No referrals here.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</section>
+{% endblock %}

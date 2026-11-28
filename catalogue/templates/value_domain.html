@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, layer, cstat, el %}
+{% block title %}{{ v.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/value-domains">Value domains</a></p>
+<h1>{{ v.name }}</h1>
+<p><span class="mono">{{ v.id }}</span> · {{ layer(v.layer) }} {{ status(v.status) }} · steward: {{ v.steward or C.LOCAL }}</p>
+<p class="def">{{ v.definition }}</p>
+<div class="grid">
+  <section class="card">
+    <dl class="kv"><dt>Datatype</dt><dd>{{ v.datatype }}</dd><dt>Format</dt><dd>{{ v.representation }}</dd>
+    {% if v.code_system %}<dt>Code system</dt><dd class="mono small">{{ v.code_system }}</dd>{% endif %}
+    {% if v.check %}<dt>Machine check</dt><dd>{{ v.check }}</dd>{% endif %}
+    {% if v.reference %}<dt>Reference</dt><dd class="small">{{ v.reference }}</dd>{% endif %}</dl>
+    {% if v.permissible %}<h3>Permissible values</h3><table><thead><tr><th>Value</th><th>Meaning</th></tr></thead><tbody>
+    {% for val, meaning in v.permissible %}<tr><td class="mono small">{{ val }}</td><td class="small">{{ meaning }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Data elements using this domain</h2>
+    <ul class="small">{% for e in used %}<li>{{ el(e.id) }}</li>{% else %}<li class="muted">None.</li>{% endfor %}</ul>
+    <h3>Bindings checked against this domain</h3>
+    <table><tbody>{% for b in checked %}<tr><td class="small">{{ b.impl }}</td><td class="mono small">{{ b.path }}</td><td>{{ cstat(b.status) }}{% if b.examples %} <span class="small">{{ b.examples|join(', ') }}</span>{% endif %}</td></tr>{% else %}<tr><td class="muted">None.</td></tr>{% endfor %}</tbody></table>
+    {% for m in maps %}<p class="small">Mapped in <a href="/value-maps/{{ m.id }}">{{ m.id }} {{ m.name }}</a></p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

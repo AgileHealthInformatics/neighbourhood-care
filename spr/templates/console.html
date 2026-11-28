@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Console{% endblock %}
+{% block content %}
+<h1>SPR console</h1>
+<p class="muted">What the simulated SPR holds, where each item comes from, the semantic issues it detects when federating sources, and who has accessed it.</p>
+<section class="kpis">
+  <div class="kpi"><b>{{ patients }}</b><span>People with an SPR record</span></div>
+  <div class="kpi"><b>{{ careplans|length }}</b><span>Personalised care plans contributed</span></div>
+  <div class="kpi"><b>{{ flags.get('possible-duplicate', 0) }}</b><span>Conditions flagged as possible duplicates across sources</span></div>
+  <div class="kpi"><b>{{ flags.get('unmapped-local-code', 0) }}</b><span>Local hospital codes with no national meaning</span></div>
+</section>
+<div class="grid">
+  <section class="card">
+    <h2>Data by source</h2>
+    <table><thead><tr><th>Source</th><th>Resources</th></tr></thead><tbody>
+    {% for src, types in counts.items() %}<tr><td><strong>{{ src }}</strong></td><td>{% for t, n in types.items() %}<span class="tag">{{ t }} {{ n }}</span>{% endfor %}</td></tr>{% endfor %}
+    {% set by_int = careplans.values()|selectattr('meta.source', 'equalto', 'https://spr.example/source/int-riverside')|list %}
+    {% if by_int %}<tr><td><strong>{{ SOURCES['https://spr.example/source/int-riverside'] }}</strong></td><td><span class="tag">CarePlan {{ by_int|length }}</span></td></tr>{% endif %}
+    {% if careplans|length > by_int|length %}<tr><td><strong>{{ SOURCES['https://spr.example/source/patient'] }}</strong></td><td><span class="tag">CarePlan {{ careplans|length - by_int|length }}</span></td></tr>{% endif %}
+    </tbody></table>
+    <p class="small muted">GP record and shared care record content is queried at source in the real model; pathology and vaccinations are held centrally.</p>
+  </section>
+  <section class="card">
+    <h2>Tiered access</h2>
+    <table><thead><tr><th>Tier</th><th>Visible resource types</th></tr></thead><tbody>
+    {% for t, types in tiers.items() %}<tr><td><strong>{{ t }}</strong></td><td>{% for x in types %}<span class="tag">{{ x }}</span>{% endfor %}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="small muted">Every request must also assert a legitimate relationship. Care plans may be written by the clinical and care tiers.</p>
+  </section>
+</div>
+<section class="card" style="margin-top:1.2rem">
+  <h2>Illustrative ICD-10 to SNOMED CT map</h2>
+  <table><thead><tr><th>ICD-10</th><th>SNOMED CT</th><th>Relationship</th></tr></thead><tbody>
+  {% for icd, (sct, disp, rel) in concept_map.items() %}<tr><td class="mono">{{ icd }}</td><td><span class="mono">{{ sct }}</span> {{ disp }}</td><td>{% if rel == 'equivalent' %}<span class="tag ok">{{ rel }}</span>{% else %}<span class="tag warn">{{ rel }}</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="small muted">Where the relationship is not equivalence, meaning shifts in translation. This is the semantic governance problem a federated SPR inherits.</p>
+</section>
+<section class="card">
+  <h2>Access log</h2>
+  <table><thead><tr><th>When</th><th>Who</th><th>Tier</th><th>Action</th><th>NHS number</th><th>Detail</th></tr></thead><tbody>
+  {% for e in audit %}<tr><td class="small">{{ e.at.replace('T', ' ') }}</td><td class="small">{{ e.user }}<div class="muted">{{ e.org }}</div></td><td>{{ e.tier }}</td><td>{{ e.action }}{% if e.break_glass %} <span class="tag bad">break-glass</span>{% endif %}</td><td class="mono small">{{ e.nhs or '' }}</td><td class="small">{{ e.detail }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No access yet.</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endblock %}

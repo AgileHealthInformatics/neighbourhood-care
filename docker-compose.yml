@@ -1,0 +1,64 @@
+name: neighbourhood-care
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-neighbourhood}
+      POSTGRES_USER: ${POSTGRES_USER:-ncc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  spr:
+    # Simulated Single Patient Record. Same image, different entry point.
+    build: .
+    image: neighbourhood-care:local
+    command: ["uvicorn", "spr.main:app", "--host", "0.0.0.0", "--port", "8100"]
+    environment:
+      PORT: "8100"
+      CATALOGUE_PUBLIC_URL: http://localhost:${CATALOGUE_PORT:-8200}
+    ports:
+      - "${SPR_PORT:-8100}:8100"
+    restart: unless-stopped
+
+  app:
+    build: .
+    image: neighbourhood-care:local
+    depends_on:
+      db:
+        condition: service_healthy
+      spr:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ncc}:${POSTGRES_PASSWORD:-change-me-local-only}@db:5432/${POSTGRES_DB:-neighbourhood}
+      SPR_BASE_URL: http://spr:8100
+      SPR_PUBLIC_URL: http://localhost:${SPR_PORT:-8100}
+      CATALOGUE_PUBLIC_URL: http://localhost:${CATALOGUE_PORT:-8200}
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    restart: unless-stopped
+
+  catalogue:
+    # Metadata catalogue. Reads the neighbourhood database to run its conformance checks.
+    build: .
+    image: neighbourhood-care:local
+    command: ["uvicorn", "catalogue.main:app", "--host", "0.0.0.0", "--port", "8200"]
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      PORT: "8200"
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ncc}:${POSTGRES_PASSWORD:-change-me-local-only}@db:5432/${POSTGRES_DB:-neighbourhood}
+    ports:
+      - "${CATALOGUE_PORT:-8200}:8200"
+    restart: unless-stopped
+
+volumes:
+  pgdata:

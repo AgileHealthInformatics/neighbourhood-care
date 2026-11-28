@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "macros.html" import tier, chips, plan, restricted %}
+{% block title %}MDT {{ mt.scheduled_for|d }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ mt.title }}</h1><p class="muted">{{ mt.scheduled_for|dt }} · {{ mt.location }} · <span class="status {{ mt.status|lower }}">{{ mt.status }}</span></p></div>
+  <a class="btn ghost" href="/mdt">All meetings</a>
+</div>
+
+{% for c in mt.cases %}
+<section class="card case">
+  {% if basis[c.patient_id] %}
+  <div class="card-head">
+    <div><h2 class="h3"><a href="/patients/{{ c.patient.id }}">{{ c.patient.full_name }}</a></h2>
+      <span class="muted small mono">{{ c.patient.nhs_number|nhs }}</span> · <span class="muted small">{{ age(c.patient.date_of_birth) }} · {{ c.patient.living_situation }}</span></div>
+    <div>{{ tier(c.patient) }} {{ plan(c.patient) }}</div>
+  </div>
+  <p class="small">{{ chips(c.patient) }} <span class="muted">Care team:</span> {% for i in c.patient.involvements if i.status == 'Active' %}<span class="team-tag" title="{{ i.team.name }}">{{ i.team.short_name }}</span>{% endfor %}</p>
+  <p><strong>Reason for discussion:</strong> {{ c.reason }}</p>
+  {% if c.patient.care_plan %}<p class="small muted">What matters: “{{ c.patient.care_plan.what_matters }}”</p>{% endif %}
+  {% if c.status == 'Discussed' %}
+    <p><strong>Discussion:</strong> {{ c.discussion }}</p>
+    <p><strong>Outcome:</strong> {{ c.outcome }}</p>
+  {% else %}
+    <form method="post" action="/mdt/cases/{{ c.id }}" class="form-grid">
+      <label class="wide">Discussion<textarea name="discussion" rows="2"></textarea></label>
+      <label class="wide">Outcome and decisions<textarea name="outcome" rows="2"></textarea></label>
+      <label>Action (creates a task)<input name="action_title" placeholder="Optional"></label>
+      <label>Action owner<select name="action_team_id"><option value="">None</option>{% for t in teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+      <label>Due<input type="date" name="action_due"></label>
+      <button class="btn" type="submit">Record outcome</button>
+    </form>
+  {% endif %}
+  {% else %}
+  <p>{{ restricted(c.patient) }}</p><p class="muted small">Listed: {{ c.reason }}</p>
+  {% endif %}
+</section>
+{% else %}
+<section class="card"><p class="muted">No cases listed yet.</p></section>
+{% endfor %}
+
+<section class="card">
+  <h2>Add a person to the case list</h2>
+  <p class="muted small">Suggestions are ordered by risk score. Only people you have a legitimate relationship with are shown.</p>
+  <form method="post" action="/mdt/{{ mt.id }}/cases" class="form-grid">
+    <label class="wide">Person<select name="patient_id">{% for p in candidates %}{% set r = risk(p) %}<option value="{{ p.id }}">{{ p.full_name }} · {{ r.tier }} ({{ r.score }}) · {{ cohorts(p)|join(', ') }}</option>{% endfor %}</select></label>
+    <label class="wide">Reason for discussion<input name="reason" required placeholder="For example: carer breakdown, two admissions this month"></label>
+    <button class="btn" type="submit">Add to case list</button>
+  </form>
+</section>
+{% endblock %}

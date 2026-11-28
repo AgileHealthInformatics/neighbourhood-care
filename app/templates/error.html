@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ code }}{% endblock %}
+{% block content %}
+<section class="card narrow">
+  {% if code == 403 %}
+    <h1>This record is restricted for you</h1>
+    <p>{{ detail }}. Your team does not have a legitimate relationship with this person, and they have not consented to sharing across the neighbourhood team. The attempt has been logged.</p>
+    {% if patient_id %}<p><a class="btn danger" href="/patients/{{ patient_id }}/break-glass">Request emergency access</a> <a class="btn ghost" href="/patients">Back to caseload</a></p>{% endif %}
+  {% else %}
+    <h1>{{ code }}</h1><p>{{ detail }}</p><p><a href="/">Back to overview</a></p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · Metadata Catalogue</title>
+<style>
+:root { --ink:#1d2b26; --ink2:#55665f; --line:#d8e2dd; --bg:#f3f6f4; --brand:#2c5a4b; --brand2:#1f4338; --tint:#e2efe9;
+  --amber:#a35f00; --amberT:#fff1da; --red:#ad261f; --redT:#fae5e3; --green:#2a7448; --greenT:#e2f2e8; --violet:#5a4a99; --violetT:#ece8f8; --grey:#eef1ef; }
+* { box-sizing:border-box; }
+body { margin:0; font-family: Arial, Helvetica, sans-serif; color:var(--ink); background:var(--bg); line-height:1.45; font-size:15px; }
+a { color:var(--brand); text-underline-offset:2px; }
+.sim { background:#17241f; color:#dfeae5; font-size:.82rem; text-align:center; padding:.35rem 1rem; }
+header { background:var(--brand); color:#fff; padding:.75rem 1.5rem; display:flex; gap:1.25rem; align-items:center; flex-wrap:wrap; }
+header .brand strong { display:block; font-size:1.05rem; } header .brand small { opacity:.8; font-size:.8rem; }
+header nav { display:flex; flex-wrap:wrap; gap:.15rem; }
+header nav a { color:#e1f0ea; text-decoration:none; font-weight:bold; padding:.4rem .6rem; border-radius:6px; font-size:.9rem; }
+header nav a:hover { background:rgba(255,255,255,.12); color:#fff; } header nav a.on { background:#fff; color:var(--brand); }
+main { max-width:1360px; margin:0 auto; padding:1.5rem; }
+h1 { font-size:1.55rem; margin:0 0 .3rem; } h2 { font-size:1.1rem; margin:0 0 .7rem; } h3 { font-size:.8rem; text-transform:uppercase; letter-spacing:.06em; color:var(--ink2); margin:1.1rem 0 .5rem; }
+.muted { color:var(--ink2); } .small { font-size:.86rem; } .mono { font-family:Consolas,"Liberation Mono",monospace; font-size:.88em; }
+.card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:1.1rem 1.25rem; margin-bottom:1.2rem; }
+.card.flush { padding:0; overflow-x:auto; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(380px,1fr)); gap:1.2rem; } .grid > .card { margin:0; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:1rem; margin-bottom:1.2rem; }
+.kpi { background:#fff; border:1px solid var(--line); border-top:4px solid var(--brand); border-radius:10px; padding:.9rem 1rem; }
+.kpi b { display:block; font-size:1.8rem; line-height:1.1; } .kpi span { color:var(--ink2); font-size:.85rem; }
+.kpi.warn { border-top-color:var(--amber); } .kpi.bad { border-top-color:var(--red); }
+table { width:100%; border-collapse:collapse; }
+th, td { text-align:left; padding:.5rem .6rem; border-bottom:1px solid var(--line); vertical-align:top; font-size:.9rem; }
+th { font-size:.74rem; text-transform:uppercase; letter-spacing:.05em; color:var(--ink2); background:#f8faf9; white-space:nowrap; }
+.card:not(.flush) th { background:transparent; }
+.num { text-align:right; }
+table.compact th { white-space:normal; font-size:.66rem; letter-spacing:.02em; padding:.4rem .35rem; } table.compact td { padding:.45rem .35rem; }
+.pill { display:inline-block; font-size:.74rem; font-weight:bold; padding:.1rem .5rem; border-radius:999px; background:var(--grey); color:var(--ink2); margin:.08rem .15rem .08rem 0; white-space:nowrap; }
+.st-Standard { background:var(--greenT); color:var(--green); } .st-Qualified { background:var(--tint); color:var(--brand2); }
+.st-Recorded { background:var(--amberT); color:var(--amber); } .st-Candidate { background:var(--grey); }
+.st-Superseded, .st-Retired { background:var(--redT); color:var(--red); }
+.ly-National { background:#dfe9f6; color:#244c7c; } .ly-Regional { background:var(--violetT); color:var(--violet); } .ly-Neighbourhood { background:var(--tint); color:var(--brand2); }
+.fd-exact { background:var(--greenT); color:var(--green); } .fd-mapped { background:#dfe9f6; color:#244c7c; }
+.fd-approximate { background:var(--amberT); color:var(--amber); } .fd-lossy { background:var(--redT); color:var(--red); }
+.fd-text { background:#f1e6f3; color:#7a3b84; }
+.cs-ok { background:var(--greenT); color:var(--green); } .cs-nonconforming, .cs-missing { background:var(--redT); color:var(--red); }
+.cs-no-data { background:var(--amberT); color:var(--amber); } .cs-not-checked { background:var(--grey); }
+.met-yes { background:var(--greenT); color:var(--green); } .met-no { background:var(--redT); color:var(--red); } .met-na { background:var(--grey); }
+.filters { display:flex; flex-wrap:wrap; gap:.6rem; align-items:end; }
+.filters label { display:flex; flex-direction:column; font-size:.8rem; font-weight:bold; gap:.2rem; }
+input, select { font:inherit; padding:.4rem .5rem; border:2px solid #b8c7c0; border-radius:6px; background:#fff; }
+.btn { background:var(--brand); color:#fff; border:0; border-radius:7px; padding:.5rem .9rem; font:inherit; font-weight:bold; cursor:pointer; text-decoration:none; display:inline-block; }
+.btn.ghost { background:#fff; color:var(--brand); border:2px solid var(--brand); }
+dl.kv { display:grid; grid-template-columns:max-content 1fr; gap:.35rem 1.2rem; margin:0; } dl.kv dt { color:var(--ink2); } dl.kv dd { margin:0; }
+.def { font-size:1.05rem; } .guide { background:#f6faf8; border-left:4px solid var(--brand); padding:.6rem .9rem; border-radius:0 8px 8px 0; }
+.flash { background:var(--greenT); border-left:5px solid var(--green); padding:.6rem 1rem; font-weight:bold; margin-bottom:1rem; }
+.matrix td.cell { text-align:center; } .matrix th.rot { white-space:normal; font-size:.7rem; }
+.bar { height:10px; background:var(--grey); border-radius:5px; overflow:hidden; min-width:90px; } .bar span { display:block; height:100%; background:var(--brand); }
+.bar.bad span { background:var(--red); } .bar.warn span { background:var(--amber); }
+footer { max-width:1360px; margin:0 auto; padding:0 1.5rem 2rem; color:var(--ink2); font-size:.8rem; }
+</style>
+</head>
+<body>
+<div class="sim">Proof of concept. Describes synthetic systems. Registration authority: {{ C.REGISTRATION_AUTHORITY }}.</div>
+<header>
+  <div class="brand"><strong>{{ C.REGISTRY_NAME }}</strong><small>ISO/IEC 11179 metamodel · conformance checked against live implementations</small></div>
+  <nav>
+    <a href="/" class="{{ 'on' if active == 'home' }}">Overview</a>
+    <a href="/elements" class="{{ 'on' if active == 'elements' }}">Data elements</a>
+    <a href="/concepts" class="{{ 'on' if active == 'concepts' }}">Concepts</a>
+    <a href="/value-domains" class="{{ 'on' if active == 'vds' }}">Value domains</a>
+    <a href="/contexts" class="{{ 'on' if active == 'contexts' }}">Decision contexts</a>
+    <a href="/alignment" class="{{ 'on' if active == 'alignment' }}">Alignment</a>
+    <a href="/conformance" class="{{ 'on' if active == 'conformance' }}">Conformance</a>
+    <a href="/issues" class="{{ 'on' if active == 'issues' }}">Issues</a>
+    <a href="/exports" class="{{ 'on' if active == 'exports' }}">Exports</a>
+  </nav>
+</header>
+<main>
+{% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+{% block content %}{% endblock %}
+</main>
+<footer>Conformance last run {{ r.run_at.strftime('%d %b %Y, %H:%M') }} against: {{ r.source }}. Names follow METeOR convention with a colon in place of the dash.</footer>
+</body>
+</html>

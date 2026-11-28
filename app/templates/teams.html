@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Teams{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>The neighbourhood team</h1><p class="muted">{{ nb.name }} ({{ nb.code }}) · {{ teams|length }} teams across general practice, NHS community and mental health services, the local authority, VCSE and community pharmacy.</p></div></div>
+<div class="team-grid">
+{% for t in teams %}
+  <section class="card {{ 'mine' if t.id == user.team_id }}">
+    <span class="team-tag big">{{ t.short_name }}</span>
+    <h2 class="h3">{{ t.name }}</h2>
+    <p class="muted small">{{ t.team_type }} · {{ t.organisation }}<br>{{ t.sector }}</p>
+    <p><a href="/patients?team={{ t.id }}">{{ caseload[t.id] }} people on active caseload</a></p>
+    <ul class="plain small">{% for pr in t.practitioners %}<li>{{ pr.name }} <span class="muted">· {{ pr.role }}</span></li>{% endfor %}</ul>
+  </section>
+{% endfor %}
+</div>
+{% endblock %}

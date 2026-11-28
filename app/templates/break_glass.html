@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Emergency access{% endblock %}
+{% block content %}
+<section class="card narrow bg-card">
+  <h1>Emergency access to a restricted record</h1>
+  <p>Your team has no current relationship with this person (NHS number <span class="mono">{{ p.nhs_number|nhs }}</span>), and they have not consented to their record being shared across the neighbourhood team.</p>
+  <p>You may override this only where there is an immediate clinical or safeguarding need and consent cannot reasonably be sought. Access lasts four hours. Your name, the reason and every page you open will be recorded and reviewed by the neighbourhood Caldicott Guardian.</p>
+  <form method="post" action="/patients/{{ p.id }}/break-glass" class="form-grid">
+    <label class="wide">Reason for access<textarea name="reason" rows="3" required minlength="10" placeholder="For example: called to the home by the ambulance service, patient unconscious, need medication list and ReSPECT status"></textarea></label>
+    <button class="btn danger" type="submit">Grant emergency access</button>
+    <a class="btn ghost" href="/patients">Cancel</a>
+  </form>
+</section>
+{% endblock %}

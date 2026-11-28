@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, layer, fid, met %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<h1>Neighbourhood Health Metadata Catalogue</h1>
+<p class="muted" style="max-width:900px">Describes the data held by the Neighbourhood Care Coordinator and the Single Patient Record as governed, shared meaning. Concepts are separated from their representations and from the systems that implement them, every item is registered with a steward, layer and status, and the registry is tested continuously against what the systems actually hold.</p>
+<section class="kpis">
+  <div class="kpi"><b>{{ r.counts.elements }}</b><span>Data elements registered</span></div>
+  <div class="kpi"><b>{{ r.counts.concepts }}</b><span>Data element concepts</span></div>
+  <div class="kpi"><b>{{ r.counts.value_domains }}</b><span>Value domains · {{ r.counts.value_maps }} value maps</span></div>
+  <div class="kpi"><b>{{ r.counts.bindings }}</b><span>Implementation bindings across {{ C.IMPLEMENTATIONS|length }} systems and interfaces</span></div>
+  <div class="kpi {{ 'warn' if r.schema.undocumented }}"><b>{{ r.schema.coverage }}%</b><span>Neighbourhood database columns described ({{ r.schema.undocumented|length }} undocumented)</span></div>
+  <div class="kpi {{ 'bad' if req_met < req_total }}"><b>{{ req_met }}/{{ req_total }}</b><span>Measured fitness-for-purpose requirements met</span></div>
+</section>
+<div class="grid">
+  <section class="card">
+    <h2>Registered data elements by layer and status</h2>
+    <table class="compact"><thead><tr><th>Layer</th>{% for s in STATUSES %}<th class="num">{{ s }}</th>{% endfor %}</tr></thead><tbody>
+    {% for l in LAYERS %}<tr><td>{{ layer(l) }}</td>{% for s in STATUSES %}<td class="num">{% if matrix[(l, s)] %}<a href="/elements?layer={{ l|urlencode }}&status={{ s }}">{{ matrix[(l, s)] }}</a>{% else %}<span class="muted">0</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+    </tbody></table>
+    <p class="small muted">National core content is referenced from external standards or the SPR. Regional content comes from the shared care record. Neighbourhood extensions are local operationalisations, each traceable to the national concept it refines.</p>
+  </section>
+  <section class="card">
+    <h2>Implementation fidelity</h2>
+    <table><tbody>{% for f, n in fidelity.items() %}<tr><td>{{ fid(f) }}</td><td class="num"><a href="/elements?fidelity={{ f }}">{{ n }}</a></td><td class="small muted">{{ FIDELITY[f] }}</td></tr>{% endfor %}</tbody></table>
+    <p class="small"><a href="/alignment?shared=1">See the alignment matrix for elements implemented in more than one system.</a></p>
+  </section>
+</div>
+<section class="card" style="margin-top:1.2rem">
+  <h2>Decision contexts</h2>
+  <p class="small muted">Metadata linked to the care decisions that rely on it, with requirements measured against the data.</p>
+  <table><thead><tr><th>Context</th><th>Decision point</th><th>Requirements</th></tr></thead><tbody>
+  {% for dc in C.DECISION_CONTEXTS %}<tr><td><a href="/contexts/{{ dc.id }}"><strong>{{ dc.name }}</strong></a> <span class="muted small mono">{{ dc.id }}</span></td><td class="small">{{ dc.decision_point }}</td>
+    <td>{% for q in r.requirements if q.context == dc.id %}{{ met(q) }}{% endfor %}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+<section class="card">
+  <h2>Systems and interfaces described</h2>
+  <table><thead><tr><th>Identifier</th><th>Implementation</th><th>Kind</th><th class="num">Bindings</th><th>Description</th></tr></thead><tbody>
+  {% for i in C.IMPLEMENTATIONS %}<tr><td class="mono">{{ i.id }}</td><td><a href="/elements?impl={{ i.id }}">{{ i.name }}</a></td><td class="small">{{ i.kind }}</td><td class="num">{{ r.bindings|selectattr('impl', 'equalto', i.id)|list|length }}</td><td class="small muted">{{ i.description }}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endblock %}

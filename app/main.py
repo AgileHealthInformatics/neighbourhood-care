@@ -1,0 +1,718 @@
+"""Neighbourhood Care Coordinator: proof of concept web application."""
+from __future__ import annotations
+
+import os
+from contextlib import asynccontextmanager
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Optional
+from urllib.parse import quote
+
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import models as m
+from . import spr_client
+from .db import Base, SessionLocal, engine, get_db
+from .fhir import patient_bundle
+from .seed import CONDITIONS, seed
+from .services import (CARE_PLAN_TARGET, COHORTS, TIERS, access_basis, age, audit, care_plan_state,
+                       cohorts, condition_groups, format_nhs, is_complex, is_valid_nhs_number, risk)
+
+BASE = Path(__file__).parent
+
+
+def _upgrade_schema() -> None:
+    """Add columns introduced after a database was first created.
+
+    create_all() makes missing tables but never alters existing ones, so a database
+    volume from an earlier version would otherwise fail on the SPR columns.
+    """
+    from sqlalchemy import inspect, text
+    existing = {c["name"] for c in inspect(engine).get_columns("care_plan")}
+    additions = {"spr_version": "INTEGER", "spr_published_at": "TIMESTAMP"}
+    with engine.begin() as conn:
+        for name, sqltype in additions.items():
+            if name not in existing:
+                conn.execute(text(f"ALTER TABLE care_plan ADD COLUMN {name} {sqltype}"))
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    Base.metadata.create_all(engine)
+    _upgrade_schema()
+    with SessionLocal() as db:
+        seed(db)
+    yield
+
+
+app = FastAPI(
+    title="Neighbourhood Care Coordinator (proof of concept)",
+    description="Shared caseload, care planning, referrals, tasks and MDT support for integrated "
+                "neighbourhood teams. Synthetic data only.",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+templates = Jinja2Templates(directory=BASE / "templates")
+templates.env.filters["nhs"] = format_nhs
+templates.env.filters["d"] = lambda v: v.strftime("%d %b %Y") if v else ""
+templates.env.filters["dt"] = lambda v: v.strftime("%d %b %Y, %H:%M") if v else ""
+templates.env.globals.update(catalogue_url=os.getenv("CATALOGUE_PUBLIC_URL", ""), spr_enabled=spr_client.enabled, spr_public_url=spr_client.SPR_PUBLIC_URL, age=age, risk=risk, cohorts=cohorts, care_plan_state=care_plan_state,
+                             condition_groups=condition_groups, today=date.today, COHORTS=COHORTS, TIERS=TIERS)
+
+
+# --------------------------------------------------------------------------- session helpers
+
+class LoginRequired(Exception):
+    pass
+
+
+@app.exception_handler(LoginRequired)
+async def _login_redirect(request: Request, exc: LoginRequired):
+    return RedirectResponse("/login", status_code=303)
+
+
+def current_user(request: Request, db: Session = Depends(get_db)) -> m.Practitioner:
+    pid = request.cookies.get("practitioner_id", "")
+    user = db.get(m.Practitioner, int(pid)) if pid.isdigit() else None
+    if not user:
+        raise LoginRequired()
+    return user
+
+
+def render(request: Request, name: str, user: Optional[m.Practitioner], status_code: int = 200, **ctx):
+    return templates.TemplateResponse(request, name, {"user": user, "msg": request.query_params.get("msg"), **ctx},
+                                      status_code=status_code)
+
+
+def back(url: str, msg: str = "") -> RedirectResponse:
+    """Redirect with a flash message, keeping any #fragment at the end of the URL."""
+    if not msg:
+        return RedirectResponse(url, status_code=303)
+    path, _, fragment = url.partition("#")
+    sep = "&" if "?" in path else "?"
+    return RedirectResponse(f"{path}{sep}msg={quote(msg)}" + (f"#{fragment}" if fragment else ""), status_code=303)
+
+
+def parse_date(value: Optional[str]) -> Optional[date]:
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+def neighbourhood_patients(db: Session, user: m.Practitioner) -> list[m.Patient]:
+    return list(db.scalars(select(m.Patient).where(m.Patient.neighbourhood_id == user.team.neighbourhood_id)
+                           .order_by(m.Patient.family_name)))
+
+
+def neighbourhood_teams(db: Session, user: m.Practitioner) -> list[m.CareTeam]:
+    return list(db.scalars(select(m.CareTeam).where(m.CareTeam.neighbourhood_id == user.team.neighbourhood_id)
+                           .order_by(m.CareTeam.name)))
+
+
+def get_patient_or_404(db: Session, pid: int) -> m.Patient:
+    p = db.get(m.Patient, pid)
+    if not p:
+        raise HTTPException(404, "Patient not found")
+    return p
+
+
+def require_access(db: Session, user: m.Practitioner, p: m.Patient) -> str:
+    basis = access_basis(db, user, p)
+    if not basis:
+        audit(db, user, "Access denied", p, "No legitimate relationship")
+        db.commit()
+        raise HTTPException(403, "Restricted record")
+    return basis
+
+
+@app.exception_handler(HTTPException)
+async def _http_error(request: Request, exc: HTTPException):
+    if request.url.path.startswith(("/api", "/fhir")):
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+    with SessionLocal() as db:
+        pid = request.cookies.get("practitioner_id", "")
+        user = db.get(m.Practitioner, int(pid)) if pid.isdigit() else None
+        if user:
+            _ = user.team.neighbourhood  # load for the header
+        patient_id = request.path_params.get("pid")
+        return render(request, "error.html", user, status_code=exc.status_code,
+                      code=exc.status_code, detail=exc.detail, patient_id=patient_id)
+
+
+# --------------------------------------------------------------------------- login
+
+@app.get("/healthz", include_in_schema=False)
+def healthz(db: Session = Depends(get_db)):
+    db.execute(select(1))
+    return {"status": "ok"}
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, db: Session = Depends(get_db)):
+    teams = list(db.scalars(select(m.CareTeam).order_by(m.CareTeam.sector, m.CareTeam.name)))
+    return render(request, "login.html", None, teams=teams)
+
+
+@app.post("/login")
+def login(practitioner_id: int = Form(...), db: Session = Depends(get_db)):
+    user = db.get(m.Practitioner, practitioner_id)
+    if not user:
+        return back("/login", "Unknown user")
+    audit(db, user, "Signed in", detail=f"{user.role}, {user.team.name}")
+    db.commit()
+    resp = RedirectResponse("/", status_code=303)
+    resp.set_cookie("practitioner_id", str(user.id), httponly=True, samesite="lax")
+    return resp
+
+
+# --------------------------------------------------------------------------- dashboard
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard(request: Request, user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    today = date.today()
+    patients = neighbourhood_patients(db, user)
+    complex_ = [p for p in patients if is_complex(p)]
+    agreed = [p for p in complex_ if p.care_plan and p.care_plan.status == "Agreed"]
+    coverage = round(100 * len(agreed) / len(complex_)) if complex_ else 0
+    overdue_reviews = [p for p in patients if care_plan_state(p) == "Review overdue"]
+    cohort_counts = {c: sum(1 for p in patients if c in cohorts(p)) for c in COHORTS}
+    tier_counts = {t: sum(1 for p in patients if risk(p).tier == t) for t in TIERS}
+
+    teams = neighbourhood_teams(db, user)
+    open_tasks = list(db.scalars(select(m.Task).where(m.Task.status == "Open")))
+    pending = list(db.scalars(select(m.Referral).where(m.Referral.status == "Pending")))
+    workload = []
+    for t in teams:
+        workload.append({
+            "team": t,
+            "caseload": sum(1 for p in patients for i in p.involvements if i.team_id == t.id and i.status == "Active"),
+            "referrals": sum(1 for r in pending if r.to_team_id == t.id),
+            "tasks": sum(1 for k in open_tasks if k.team_id == t.id),
+            "overdue": sum(1 for k in open_tasks if k.team_id == t.id and k.due_date and k.due_date < today),
+        })
+    my_tasks = sorted((k for k in open_tasks if k.team_id == user.team_id),
+                      key=lambda k: (k.due_date or date.max))[:8]
+    my_referrals = sorted((r for r in pending if r.to_team_id == user.team_id),
+                          key=lambda r: ({"Urgent": 0, "Soon": 1, "Routine": 2}[r.urgency], r.created_at))[:6]
+    next_mdt = db.scalar(select(m.MDTMeeting).where(m.MDTMeeting.status == "Planned",
+                                                    m.MDTMeeting.scheduled_for >= datetime.now() - timedelta(hours=2))
+                         .order_by(m.MDTMeeting.scheduled_for))
+    published = [p for p in agreed if p.care_plan.spr_version]
+    no_plan = [p for p in complex_ if care_plan_state(p) in ("None", "Draft")]
+    no_plan.sort(key=lambda p: risk(p).score, reverse=True)
+    return render(request, "dashboard.html", user, active="dashboard", patients=patients, complex_=complex_,
+                  agreed=agreed, coverage=coverage, target=CARE_PLAN_TARGET, overdue_reviews=overdue_reviews,
+                  cohort_counts=cohort_counts, tier_counts=tier_counts, workload=workload, my_tasks=my_tasks,
+                  my_referrals=my_referrals, next_mdt=next_mdt, no_plan=no_plan[:6], published=published,
+                  basis={p.id: access_basis(db, user, p) for p in patients})
+
+
+# --------------------------------------------------------------------------- patients
+
+@app.get("/patients", response_class=HTMLResponse)
+def patient_list(request: Request, q: str = "", cohort: str = "", tier: str = "", team: str = "",
+                 mine: str = "", user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    rows = []
+    for p in neighbourhood_patients(db, user):
+        basis = access_basis(db, user, p)
+        if q:
+            needle = q.lower().replace(" ", "")
+            if needle not in p.nhs_number and (not basis or needle not in (p.given_name + p.family_name).lower()):
+                continue
+        if cohort and cohort not in cohorts(p):
+            continue
+        if tier and risk(p).tier != tier:
+            continue
+        if team and not any(str(i.team_id) == team and i.status == "Active" for i in p.involvements):
+            continue
+        if mine == "lead" and p.lead_practitioner_id != user.id:
+            continue
+        if mine == "team" and not any(i.team_id == user.team_id and i.status == "Active" for i in p.involvements):
+            continue
+        rows.append((p, basis))
+    rows.sort(key=lambda r: risk(r[0]).score, reverse=True)
+    return render(request, "patients.html", user, active="patients", rows=rows, teams=neighbourhood_teams(db, user),
+                  f={"q": q, "cohort": cohort, "tier": tier, "team": team, "mine": mine})
+
+
+@app.get("/patients/new", response_class=HTMLResponse)
+def patient_new(request: Request, user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    practices = [t for t in neighbourhood_teams(db, user) if t.team_type == "GP practice"]
+    return render(request, "patient_new.html", user, active="patients", practices=practices)
+
+
+@app.post("/patients")
+def patient_create(given_name: str = Form(...), family_name: str = Form(...), nhs_number: str = Form(...),
+                   date_of_birth: str = Form(...), sex: str = Form(...), address: str = Form(""),
+                   postcode: str = Form(""), phone: str = Form(""), registered_practice_id: int = Form(...),
+                   living_situation: str = Form("Lives with family"), efi_category: str = Form("Fit"),
+                   housebound: Optional[str] = Form(None), care_home: Optional[str] = Form(None),
+                   end_of_life: Optional[str] = Form(None), consent_to_share: Optional[str] = Form(None),
+                   user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    number = nhs_number.replace(" ", "")
+    if not is_valid_nhs_number(number):
+        return back("/patients/new", "That NHS number fails the Modulus 11 check. Use a 999 test number.")
+    if db.scalar(select(m.Patient).where(m.Patient.nhs_number == number)):
+        return back("/patients/new", "A patient with that NHS number is already registered.")
+    dob = parse_date(date_of_birth)
+    if not dob:
+        return back("/patients/new", "Enter a valid date of birth.")
+    p = m.Patient(given_name=given_name.strip(), family_name=family_name.strip(), nhs_number=number,
+                  date_of_birth=dob, sex=sex, address=address, postcode=postcode.upper(), phone=phone,
+                  neighbourhood_id=user.team.neighbourhood_id, registered_practice_id=registered_practice_id,
+                  living_situation=living_situation, efi_category=efi_category, housebound=bool(housebound),
+                  care_home=bool(care_home), end_of_life=bool(end_of_life), consent_to_share=bool(consent_to_share),
+                  lead_practitioner_id=user.id)
+    p.involvements.append(m.TeamInvolvement(team_id=registered_practice_id, role="Registered GP",
+                                            reason="Registered practice"))
+    if user.team_id != registered_practice_id:
+        p.involvements.append(m.TeamInvolvement(team_id=user.team_id, role="Lead", reason="Registered by team"))
+    db.add(p)
+    db.flush()
+    audit(db, user, "Patient registered", p)
+    db.commit()
+    return back(f"/patients/{p.id}", "Patient registered to the neighbourhood caseload.")
+
+
+@app.get("/patients/{pid}", response_class=HTMLResponse)
+def patient_detail(pid: int, request: Request, user: m.Practitioner = Depends(current_user),
+                   db: Session = Depends(get_db)):
+    p = get_patient_or_404(db, pid)
+    basis = require_access(db, user, p)
+    audit(db, user, "Viewed record", p, basis, break_glass=basis.startswith("Break-glass"))
+    spr = spr_client.fetch(user, p, basis) if spr_client.enabled() else None
+    if spr:
+        audit(db, user, "SPR summary retrieved" if spr.ok else "SPR summary unavailable", p,
+              f"Tier {spr.tier}; {sum(spr.source_counts.values())} items" if spr.ok else spr.error)
+    db.commit()
+    teams = neighbourhood_teams(db, user)
+    involved_ids = {i.team_id for i in p.involvements if i.status == "Active"}
+    staff = list(db.scalars(select(m.Practitioner).join(m.CareTeam)
+                            .where(m.CareTeam.neighbourhood_id == p.neighbourhood_id).order_by(m.Practitioner.name)))
+    return render(request, "patient.html", user, active="patients", p=p, basis=basis, r=risk(p), teams=teams,
+                  involved_ids=involved_ids, staff=staff, spr=spr,
+                  patient_update=spr_client.pending_patient_update(spr, p.care_plan) if spr else None,
+                  open_tasks=sorted((t for t in p.tasks if t.status == "Open"), key=lambda t: t.due_date or date.max),
+                  done_tasks=[t for t in p.tasks if t.status == "Done"],
+                  referrals=sorted(p.referrals, key=lambda r: r.created_at, reverse=True))
+
+
+@app.get("/patients/{pid}/break-glass", response_class=HTMLResponse)
+def break_glass_form(pid: int, request: Request, user: m.Practitioner = Depends(current_user),
+                     db: Session = Depends(get_db)):
+    p = get_patient_or_404(db, pid)
+    return render(request, "break_glass.html", user, active="patients", p=p)
+
+
+@app.post("/patients/{pid}/break-glass")
+def break_glass(pid: int, reason: str = Form(...), user: m.Practitioner = Depends(current_user),
+                db: Session = Depends(get_db)):
+    p = get_patient_or_404(db, pid)
+    if len(reason.strip()) < 10:
+        return back(f"/patients/{pid}/break-glass", "Give a clinical reason of at least ten characters.")
+    db.add(m.AccessGrant(practitioner_id=user.id, patient_id=p.id, reason=reason.strip(),
+                         expires_at=datetime.now().replace(microsecond=0) + timedelta(hours=4)))
+    audit(db, user, "Break-glass access granted", p, reason.strip(), break_glass=True)
+    db.commit()
+    return back(f"/patients/{pid}", "Emergency access granted for 4 hours. This has been recorded for review.")
+
+
+def _auto_publish(db: Session, user: m.Practitioner, p: m.Patient, msg: str) -> str:
+    """Publish the care plan to the SPR after a change, when an SPR is configured."""
+    if not spr_client.enabled() or not p.care_plan:
+        return msg
+    ok, note = spr_client.publish(user, p, access_basis(db, user, p) or "")
+    audit(db, user, "Care plan published to SPR" if ok else "Care plan SPR publication failed", p, note)
+    return f"{msg} {note}"
+
+
+def _writable(db, user, pid) -> m.Patient:
+    p = get_patient_or_404(db, pid)
+    require_access(db, user, p)
+    return p
+
+
+@app.post("/patients/{pid}/involvements")
+def add_involvement(pid: int, team_id: int = Form(...), role: str = Form("Contributing"), reason: str = Form(""),
+                    user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    p = _writable(db, user, pid)
+    if any(i.team_id == team_id and i.status == "Active" for i in p.involvements):
+        return back(f"/patients/{pid}#team", "That team is already part of the care team.")
+    team = db.get(m.CareTeam, team_id)
+    p.involvements.append(m.TeamInvolvement(team_id=team_id, role=role, reason=reason))
+    audit(db, user, "Team added to care team", p, team.name)
+    db.commit()
+    return back(f"/patients/{pid}#team", f"{team.name} added to the care team.")
+
+
+@app.post("/involvements/{iid}/discharge")
+def discharge_involvement(iid: int, user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    inv = db.get(m.TeamInvolvement, iid)
+    if not inv:
+        raise HTTPException(404, "Not found")
+    require_access(db, user, inv.patient)
+    inv.status, inv.end_date = "Discharged", date.today()
+    audit(db, user, "Team discharged from care team", inv.patient, inv.team.name)
+    db.commit()
+    return back(f"/patients/{inv.patient_id}#team", f"{inv.team.name} discharged.")
+
+
+@app.post("/patients/{pid}/lead")
+def set_lead(pid: int, practitioner_id: int = Form(...), user: m.Practitioner = Depends(current_user),
+             db: Session = Depends(get_db)):
+    p = _writable(db, user, pid)
+    p.lead_practitioner_id = practitioner_id
+    lead = db.get(m.Practitioner, practitioner_id)
+    audit(db, user, "Lead professional changed", p, lead.name)
+    db.commit()
+    return back(f"/patients/{pid}", f"Lead professional is now {lead.name}.")
+
+
+@app.post("/patients/{pid}/careplan")
+def save_care_plan(pid: int, what_matters: str = Form(""), status: str = Form("Draft"), review_date: str = Form(""),
+                   advance_care_plan: Optional[str] = Form(None), respect_form: Optional[str] = Form(None),
+                   preferred_place_of_death: str = Form(""), user: m.Practitioner = Depends(current_user),
+                   db: Session = Depends(get_db)):
+    p = _writable(db, user, pid)
+    cp = p.care_plan or m.CarePlan(patient_id=p.id)
+    if status == "Agreed" and (cp.status != "Agreed" or not cp.agreed_date):
+        cp.agreed_date = date.today()
+    cp.status, cp.what_matters = status, what_matters.strip()
+    cp.review_date = parse_date(review_date)
+    cp.advance_care_plan, cp.respect_form = bool(advance_care_plan), bool(respect_form)
+    cp.preferred_place_of_death = preferred_place_of_death or None
+    cp.updated_at, cp.updated_by_id = datetime.now().replace(microsecond=0), user.id
+    if not p.care_plan:
+        db.add(cp)
+    audit(db, user, "Care plan updated", p, f"Status: {status}")
+    db.flush()
+    db.refresh(p)
+    msg = _auto_publish(db, user, p, "Care plan saved.")
+    db.commit()
+    return back(f"/patients/{pid}#plan", msg)
+
+
+@app.post("/patients/{pid}/goals")
+def add_goal(pid: int, description: str = Form(...), owner_team_id: int = Form(...), target_date: str = Form(""),
+             user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    p = _writable(db, user, pid)
+    if not p.care_plan:
+        db.add(m.CarePlan(patient_id=p.id, status="Draft", updated_by_id=user.id))
+        db.flush()
+        db.refresh(p)
+    p.care_plan.goals.append(m.CarePlanGoal(description=description.strip(), owner_team_id=owner_team_id,
+                                            target_date=parse_date(target_date)))
+    audit(db, user, "Care plan goal added", p, description.strip())
+    db.flush()
+    msg = _auto_publish(db, user, p, "Goal added to the care plan.")
+    db.commit()
+    return back(f"/patients/{pid}#plan", msg)
+
+
+@app.post("/goals/{gid}/status")
+def goal_status(gid: int, status: str = Form(...), user: m.Practitioner = Depends(current_user),
+                db: Session = Depends(get_db)):
+    g = db.get(m.CarePlanGoal, gid)
+    if not g:
+        raise HTTPException(404, "Not found")
+    p = g.care_plan.patient
+    require_access(db, user, p)
+    g.status = status
+    audit(db, user, "Care plan goal updated", p, f"{g.description}: {status}")
+    db.flush()
+    msg = _auto_publish(db, user, p, "Goal updated.")
+    db.commit()
+    return back(f"/patients/{p.id}#plan", msg)
+
+
+@app.post("/patients/{pid}/referrals")
+def create_referral(pid: int, to_team_id: int = Form(...), urgency: str = Form("Routine"), reason: str = Form(...),
+                    user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    p = _writable(db, user, pid)
+    to_team = db.get(m.CareTeam, to_team_id)
+    db.add(m.Referral(patient_id=p.id, from_team_id=user.team_id, to_team_id=to_team_id, urgency=urgency,
+                      reason=reason.strip(), created_by_id=user.id))
+    audit(db, user, "Referral created", p, f"To {to_team.name} ({urgency})")
+    db.commit()
+    return back(f"/patients/{pid}#referrals", f"Referral sent to {to_team.name}.")
+
+
+@app.post("/referrals/{rid}/respond")
+def respond_referral(rid: int, request: Request, action: str = Form(...), note: str = Form(""),
+                     user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    r = db.get(m.Referral, rid)
+    if not r:
+        raise HTTPException(404, "Not found")
+    if r.to_team_id != user.team_id:
+        raise HTTPException(403, "Only the receiving team can respond to this referral")
+    new_status = {"accept": "Accepted", "decline": "Declined", "complete": "Completed"}.get(action)
+    if not new_status:
+        raise HTTPException(400, "Unknown action")
+    r.status, r.response_note, r.responded_at = new_status, note.strip() or None, datetime.now().replace(microsecond=0)
+    p = r.patient
+    if new_status == "Accepted" and not any(i.team_id == user.team_id and i.status == "Active" for i in p.involvements):
+        p.involvements.append(m.TeamInvolvement(team_id=user.team_id, role="Contributing",
+                                                reason=f"Accepted referral from {r.from_team.name}"))
+    audit(db, user, f"Referral {new_status.lower()}", p, note.strip())
+    db.commit()
+    nxt = request.headers.get("referer") or "/referrals"
+    return back(nxt.split("?msg=")[0].split("&msg=")[0], f"Referral {new_status.lower()}.")
+
+
+@app.post("/patients/{pid}/tasks")
+def create_task(pid: int, title: str = Form(...), team_id: int = Form(...), assignee_id: str = Form(""),
+                due_date: str = Form(""), user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    p = _writable(db, user, pid)
+    db.add(m.Task(patient_id=p.id, title=title.strip(), team_id=team_id,
+                  assignee_id=int(assignee_id) if assignee_id.isdigit() else None,
+                  due_date=parse_date(due_date), created_by_id=user.id))
+    audit(db, user, "Task created", p, title.strip())
+    db.commit()
+    return back(f"/patients/{pid}#tasks", "Task created.")
+
+
+@app.post("/tasks/{tid}/complete")
+def complete_task(tid: int, request: Request, user: m.Practitioner = Depends(current_user),
+                  db: Session = Depends(get_db)):
+    t = db.get(m.Task, tid)
+    if not t:
+        raise HTTPException(404, "Not found")
+    require_access(db, user, t.patient)
+    t.status = "Done"
+    audit(db, user, "Task completed", t.patient, t.title)
+    db.commit()
+    nxt = request.headers.get("referer") or "/tasks"
+    return back(nxt.split("?msg=")[0].split("&msg=")[0], "Task marked as done.")
+
+
+@app.post("/patients/{pid}/contacts")
+def add_contact(pid: int, contact_type: str = Form(...), summary: str = Form(...),
+                user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    p = _writable(db, user, pid)
+    db.add(m.Contact(patient_id=p.id, practitioner_id=user.id, contact_type=contact_type, summary=summary.strip()))
+    audit(db, user, "Contact recorded", p, contact_type)
+    db.commit()
+    return back(f"/patients/{pid}#timeline", "Contact recorded on the shared timeline.")
+
+
+# --------------------------------------------------------------------------- Single Patient Record
+
+@app.post("/patients/{pid}/spr/publish")
+def spr_publish(pid: int, user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    p = _writable(db, user, pid)
+    msg = _auto_publish(db, user, p, "")
+    db.commit()
+    return back(f"/patients/{pid}#plan", msg.strip() or "SPR is not configured.")
+
+
+@app.post("/patients/{pid}/spr/accept")
+def spr_accept_patient_update(pid: int, text: str = Form(...), user: m.Practitioner = Depends(current_user),
+                              db: Session = Depends(get_db)):
+    """Adopt the patient's own words into the plan, then republish."""
+    p = _writable(db, user, pid)
+    cp = p.care_plan
+    if not cp:
+        cp = m.CarePlan(patient_id=p.id, status="Draft")
+        db.add(cp)
+    cp.what_matters = text.strip()
+    cp.updated_at, cp.updated_by_id = datetime.now().replace(microsecond=0), user.id
+    audit(db, user, "Adopted patient's 'what matters to me' from SPR", p, text.strip()[:80])
+    db.flush()
+    db.refresh(p)
+    msg = _auto_publish(db, user, p, "The person's own words are now in the plan.")
+    db.commit()
+    return back(f"/patients/{pid}#plan", msg)
+
+
+@app.post("/patients/{pid}/spr/adopt-condition")
+def spr_adopt_condition(pid: int, snomed_code: str = Form(...), display: str = Form(...),
+                        user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    """Reconcile: bring a condition found in the SPR into the neighbourhood cohort record."""
+    p = _writable(db, user, pid)
+    if any(c.snomed_code == snomed_code for c in p.conditions):
+        return back(f"/patients/{pid}#spr", "Already in the neighbourhood record.")
+    category = next((v[2] for v in CONDITIONS.values() if v[0] == snomed_code), "Other")
+    if snomed_code == "433144002":
+        category = "Other"
+    p.conditions.append(m.Condition(snomed_code=snomed_code, display=display, category=category, onset_date=date.today()))
+    audit(db, user, "Condition reconciled from SPR", p, f"SNOMED CT {snomed_code} {display}")
+    db.commit()
+    db.refresh(p)
+    r = risk(p)
+    return back(f"/patients/{pid}#spr", f"{display} added from the SPR. Risk is now {r.tier.lower()} (score {r.score}).")
+
+
+@app.post("/spr/publish-all")
+def spr_publish_all(user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    """Publish every agreed plan this user can legitimately access."""
+    done = failed = 0
+    for p in neighbourhood_patients(db, user):
+        if p.care_plan and p.care_plan.status == "Agreed" and access_basis(db, user, p):
+            ok, note = spr_client.publish(user, p, access_basis(db, user, p))
+            audit(db, user, "Care plan published to SPR" if ok else "Care plan SPR publication failed", p, note)
+            done, failed = done + ok, failed + (not ok)
+    db.commit()
+    return back("/", f"{done} agreed care plans published to the SPR" + (f", {failed} failed." if failed else "."))
+
+
+# --------------------------------------------------------------------------- worklists
+
+@app.get("/referrals", response_class=HTMLResponse)
+def referrals(request: Request, box: str = "in", status: str = "Pending",
+              user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    col = m.Referral.to_team_id if box == "in" else m.Referral.from_team_id
+    stmt = select(m.Referral).where(col == user.team_id).order_by(m.Referral.created_at.desc())
+    if status:
+        stmt = stmt.where(m.Referral.status == status)
+    items = list(db.scalars(stmt))
+    return render(request, "referrals.html", user, active="referrals", items=items, box=box, status=status,
+                  basis={r.patient_id: access_basis(db, user, r.patient) for r in items})
+
+
+@app.get("/tasks", response_class=HTMLResponse)
+def tasks(request: Request, scope: str = "team", show: str = "open",
+          user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    stmt = select(m.Task).where(m.Task.team_id == user.team_id)
+    if scope == "mine":
+        stmt = select(m.Task).where(m.Task.assignee_id == user.id)
+    if show == "open":
+        stmt = stmt.where(m.Task.status == "Open")
+    items = sorted(db.scalars(stmt), key=lambda t: (t.status != "Open", t.due_date or date.max))
+    return render(request, "tasks.html", user, active="tasks", items=items, scope=scope, show=show,
+                  basis={t.patient_id: access_basis(db, user, t.patient) for t in items})
+
+
+@app.get("/mdt", response_class=HTMLResponse)
+def mdt_list(request: Request, user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    meetings = list(db.scalars(select(m.MDTMeeting).where(m.MDTMeeting.neighbourhood_id == user.team.neighbourhood_id)
+                               .order_by(m.MDTMeeting.scheduled_for.desc())))
+    return render(request, "mdt_list.html", user, active="mdt", meetings=meetings)
+
+
+@app.post("/mdt")
+def mdt_create(title: str = Form(...), when: str = Form(...), location: str = Form(""),
+               user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    try:
+        at = datetime.fromisoformat(when)
+    except ValueError:
+        return back("/mdt", "Enter a valid date and time.")
+    mt = m.MDTMeeting(neighbourhood_id=user.team.neighbourhood_id, title=title, scheduled_for=at, location=location)
+    db.add(mt)
+    db.flush()
+    audit(db, user, "MDT meeting scheduled", detail=f"{title} on {at:%d %b %Y %H:%M}")
+    db.commit()
+    return back(f"/mdt/{mt.id}", "MDT meeting scheduled. Add patients to the case list.")
+
+
+@app.get("/mdt/{mid}", response_class=HTMLResponse)
+def mdt_detail(mid: int, request: Request, user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    mt = db.get(m.MDTMeeting, mid)
+    if not mt:
+        raise HTTPException(404, "Meeting not found")
+    listed = {c.patient_id for c in mt.cases}
+    candidates = [p for p in neighbourhood_patients(db, user) if p.id not in listed and access_basis(db, user, p)]
+    candidates.sort(key=lambda p: risk(p).score, reverse=True)
+    return render(request, "mdt_detail.html", user, active="mdt", mt=mt, candidates=candidates,
+                  teams=neighbourhood_teams(db, user),
+                  basis={c.patient_id: access_basis(db, user, c.patient) for c in mt.cases})
+
+
+@app.post("/mdt/{mid}/cases")
+def mdt_add_case(mid: int, patient_id: int = Form(...), reason: str = Form(...),
+                 user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    mt = db.get(m.MDTMeeting, mid)
+    p = _writable(db, user, patient_id)
+    db.add(m.MDTCase(meeting_id=mt.id, patient_id=p.id, reason=reason.strip()))
+    audit(db, user, "Listed for MDT", p, f"{mt.title}, {mt.scheduled_for:%d %b %Y}")
+    db.commit()
+    return back(f"/mdt/{mid}", f"{p.given_name} {p.family_name} added to the case list.")
+
+
+@app.post("/mdt/cases/{cid}")
+def mdt_record_case(cid: int, discussion: str = Form(""), outcome: str = Form(""), action_title: str = Form(""),
+                    action_team_id: str = Form(""), action_due: str = Form(""),
+                    user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    c = db.get(m.MDTCase, cid)
+    if not c:
+        raise HTTPException(404, "Not found")
+    require_access(db, user, c.patient)
+    c.discussion, c.outcome, c.status = discussion.strip(), outcome.strip(), "Discussed"
+    c.meeting.status = "Held"
+    if action_title.strip() and action_team_id.isdigit():
+        db.add(m.Task(patient_id=c.patient_id, title=action_title.strip(), team_id=int(action_team_id),
+                      due_date=parse_date(action_due), source="MDT", created_by_id=user.id))
+    audit(db, user, "MDT outcome recorded", c.patient, outcome.strip())
+    db.commit()
+    return back(f"/mdt/{c.meeting_id}", "Outcome recorded" + (" and action created." if action_title.strip() else "."))
+
+
+@app.get("/teams", response_class=HTMLResponse)
+def teams_page(request: Request, user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    teams = neighbourhood_teams(db, user)
+    patients = neighbourhood_patients(db, user)
+    caseload = {t.id: sum(1 for p in patients for i in p.involvements if i.team_id == t.id and i.status == "Active")
+                for t in teams}
+    return render(request, "teams.html", user, active="teams", teams=teams, caseload=caseload,
+                  nb=user.team.neighbourhood)
+
+
+@app.get("/audit", response_class=HTMLResponse)
+def audit_page(request: Request, patient_id: str = "", bg: str = "", user: m.Practitioner = Depends(current_user),
+               db: Session = Depends(get_db)):
+    stmt = select(m.AuditEvent).order_by(m.AuditEvent.at.desc(), m.AuditEvent.id.desc()).limit(300)
+    if patient_id.isdigit():
+        stmt = stmt.where(m.AuditEvent.patient_id == int(patient_id))
+    if bg:
+        stmt = stmt.where(m.AuditEvent.break_glass.is_(True))
+    return render(request, "audit.html", user, active="audit", events=list(db.scalars(stmt)),
+                  patient_id=patient_id, bg=bg)
+
+
+# --------------------------------------------------------------------------- JSON API and FHIR
+
+def _summary(p: m.Patient, basis: Optional[str]) -> dict:
+    r = risk(p)
+    base = {"id": p.id, "nhs_number": p.nhs_number, "restricted": basis is None}
+    if basis is None:
+        return base
+    return {**base, "name": f"{p.given_name} {p.family_name}", "age": age(p.date_of_birth), "sex": p.sex,
+            "registered_practice": p.registered_practice.name,
+            "lead_professional": p.lead_practitioner.name if p.lead_practitioner else None,
+            "cohorts": cohorts(p), "condition_groups": condition_groups(p),
+            "risk": {"score": r.score, "tier": r.tier, "reasons": r.reasons},
+            "care_plan": care_plan_state(p),
+            "care_team": [{"team": i.team.name, "role": i.role} for i in p.involvements if i.status == "Active"],
+            "access_basis": basis}
+
+
+@app.get("/api/patients", tags=["API"])
+def api_patients(user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    """Neighbourhood caseload. Restricted records are returned as identifiers only."""
+    return [_summary(p, access_basis(db, user, p)) for p in neighbourhood_patients(db, user)]
+
+
+@app.get("/api/patients/{pid}", tags=["API"])
+def api_patient(pid: int, user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    p = get_patient_or_404(db, pid)
+    basis = require_access(db, user, p)
+    audit(db, user, "Viewed record (API)", p, basis)
+    db.commit()
+    return _summary(p, basis)
+
+
+@app.get("/fhir/Patient/{pid}/$everything", tags=["FHIR"])
+def fhir_everything(pid: int, request: Request, user: m.Practitioner = Depends(current_user),
+                    db: Session = Depends(get_db)):
+    """Patient-level FHIR R4 Bundle shaped towards UK Core (illustrative, not validated)."""
+    p = get_patient_or_404(db, pid)
+    basis = require_access(db, user, p)
+    audit(db, user, "FHIR export", p, basis)
+    db.commit()
+    return JSONResponse(patient_bundle(p, str(request.base_url)), media_type="application/fhir+json")
