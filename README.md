@@ -21,6 +21,8 @@ A proof of concept application for integrated neighbourhood teams (INTs) to mana
 
 To refresh the screenshots after changing the application, start a fresh stack (`docker compose down -v && docker compose up --build`), then run `python docs/tour-tools/capture.py` and `python docs/tour-tools/build.py`. The capture script needs Playwright, Pillow and httpx, and records where each numbered marker should sit by measuring the live page.
 
+The published tour offers optional Google Analytics on the same terms as agilehealthinformatics.com, covered by its [privacy notice](https://agilehealthinformatics.com/privacy.html). Nothing is sent to Google unless a visitor accepts, and only at the GitHub Pages address; local copies never send analytics. `docs/assets/js/analytics.js` is an adapted copy of the main site's script and should be kept in step with it. Edit `docs/tour-tools/template.html` rather than `docs/index.html`, which `build.py` regenerates. `python docs/tour-tools/check_consent.py` checks the consent flow in a browser with every external request intercepted.
+
 ## Running it
 
 You need Docker with the Compose plugin.
