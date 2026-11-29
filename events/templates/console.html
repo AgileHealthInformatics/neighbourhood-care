@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="20">
+<title>Event notification service (simulated)</title>
+<style>
+:root { --ink:#1b2433; --ink2:#566174; --line:#d9dfe9; --bg:#f3f5f9; --brand:#2b4f8c; --tint:#e3eaf7; --green:#2a7448; --greenT:#e2f2e8; --amber:#a35f00; --amberT:#fff1da; --red:#ad261f; --redT:#fae5e3; }
+* { box-sizing:border-box; } body { margin:0; font-family:Arial,Helvetica,sans-serif; color:var(--ink); background:var(--bg); line-height:1.45; font-size:15px; }
+a { color:var(--brand); } .sim { background:#1b2433; color:#e5ebf5; font-size:.82rem; text-align:center; padding:.35rem 1rem; }
+header { background:var(--brand); color:#fff; padding:.8rem 1.5rem; display:flex; gap:1.5rem; align-items:center; flex-wrap:wrap; }
+header strong { display:block; font-size:1.05rem; } header small { opacity:.85; font-size:.8rem; }
+header nav { margin-left:auto; display:flex; gap:.3rem; } header nav a { color:#fff; text-decoration:none; font-weight:bold; padding:.4rem .7rem; border-radius:6px; }
+main { max-width:1300px; margin:0 auto; padding:1.5rem; } h1 { font-size:1.5rem; margin:0 0 .3rem; } h2 { font-size:1.1rem; margin:0 0 .7rem; }
+.muted { color:var(--ink2); } .small { font-size:.85rem; } .mono { font-family:Consolas,"Liberation Mono",monospace; font-size:.86em; }
+.card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:1.1rem 1.25rem; margin-bottom:1.2rem; overflow-x:auto; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:1rem; margin-bottom:1.2rem; }
+.kpi { background:#fff; border:1px solid var(--line); border-top:4px solid var(--brand); border-radius:10px; padding:.9rem 1rem; } .kpi b { display:block; font-size:1.8rem; } .kpi span { color:var(--ink2); font-size:.85rem; }
+table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:.45rem .6rem; border-bottom:1px solid var(--line); vertical-align:top; font-size:.88rem; }
+th { font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; color:var(--ink2); }
+.pill { display:inline-block; font-size:.74rem; font-weight:bold; padding:.1rem .5rem; border-radius:999px; background:var(--tint); color:var(--brand); margin:.05rem .15rem .05rem 0; }
+.st-delivered { background:var(--greenT); color:var(--green); } .st-failed { background:var(--redT); color:var(--red); } .st-pending { background:var(--amberT); color:var(--amber); }
+button { font:inherit; font-size:.8rem; padding:.15rem .5rem; border-radius:5px; border:1px solid var(--brand); background:#fff; color:var(--brand); cursor:pointer; }
+details summary { cursor:pointer; color:var(--brand); font-size:.82rem; } pre { background:#eef2f8; padding:.6rem; border-radius:6px; font-size:.78rem; white-space:pre-wrap; }
+</style></head>
+<body>
+<div class="sim">Simulated event notification service, modelled on the Multicast Notification Service pattern. Synthetic data. Not an NHS England service.</div>
+<header><div><strong>Event notification service (simulated)</strong><small>CloudEvents 1.0 · publisher-approved subscriptions · filtering removed before delivery</small></div>
+<nav><a href="/">Console</a><a href="/docs">API</a>{% if CATALOGUE_URL %}<a href="{{ CATALOGUE_URL }}">Metadata catalogue</a>{% endif %}</nav></header>
+<main>
+<h1>Event notification service</h1>
+<p class="muted" style="max-width:950px">Sources publish lightweight events: what happened, to whom, and where to find the detail. Subscribers are told; they do not poll. This page refreshes every 20 seconds.</p>
+<section class="kpis">
+  <div class="kpi"><b>{{ events|length }}</b><span>Recent events</span></div>
+  <div class="kpi"><b>{{ subs|length }}</b><span>Active subscriptions</span></div>
+  <div class="kpi"><b>{{ counts.delivered }}</b><span>Deliveries succeeded</span></div>
+  <div class="kpi"><b>{{ counts.failed }}</b><span>Deliveries failed after {{ 3 }} attempts</span></div>
+</section>
+<section class="card">
+  <h2>Event types and approvals</h2>
+  <table><thead><tr><th>Event type</th><th>Publisher</th><th>Description</th><th>Approved subscribers</th></tr></thead><tbody>
+  {% for t in types %}<tr><td class="mono">{{ t.type }}</td><td>{{ t.publisher }}</td><td class="small">{{ t.description }}</td><td>{% for s in t.approved_subscribers %}<span class="pill">{{ s }}</span>{% else %}<span class="muted small">None</span>{% endfor %}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+<section class="card">
+  <h2>Subscriptions</h2>
+  <table><thead><tr><th>Subscriber</th><th>Event type</th><th>Filter criteria</th><th>Endpoint</th><th>Since</th></tr></thead><tbody>
+  {% for s in subs %}<tr><td><strong>{{ s.subscriber }}</strong></td><td class="mono">{{ s.event_type }}</td>
+  <td class="small">{% for k, v in s.criteria.items() %}<div><strong>{{ k }}</strong>: {{ v|join(', ') }}</div>{% else %}All events of this type{% endfor %}</td>
+  <td class="mono small">{{ s.endpoint }}</td><td class="small">{{ s.created_at.replace('T', ' ') }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">No subscriptions yet.</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+<section class="card">
+  <h2>Recent events</h2>
+  <table><thead><tr><th>Received</th><th>Type</th><th>Person</th><th>Source</th><th>Deliveries</th><th></th></tr></thead><tbody>
+  {% for e in events %}<tr><td class="small">{{ e._received_at.replace('T', ' ') }}</td><td class="mono">{{ e.type }}</td>
+  <td class="mono small">{{ e.data.nhs_number if e.data else '' }}</td><td class="small">{{ e.source }}</td>
+  <td>{% for d in e._deliveries %}<span class="pill st-{{ d.status }}" title="{{ d.detail or '' }}">{{ d.status }}{% if d.attempts > 1 %} ({{ d.attempts }} attempts){% endif %}</span>{% if d.status == 'failed' %}<form method="post" action="/deliveries/{{ d.id }}/retry" style="display:inline"><button>Retry</button></form>{% endif %}{% else %}<span class="muted small">No matching subscription</span>{% endfor %}</td>
+  <td><details><summary>As delivered</summary><pre>{{ e._delivered|tojson(indent=2) }}</pre><p class="small muted">Filtering used for matching, then removed: {{ e._filtering|tojson }}</p></details></td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No events yet. Simulate a hospital admission from the SPR console.</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+</main></body></html>

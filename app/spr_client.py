@@ -165,7 +165,8 @@ def pending_patient_update(view: SprView, cp: Optional[m.CarePlan]) -> Optional[
     """The latest 'what matters to me' contributed by the patient that the team has not yet adopted."""
     if not view.ok or not view.patient_notes:
         return None
-    latest = max(view.patient_notes, key=lambda n: n.get("time", ""))
+    # Stable sort: on a timestamp tie the note added last (latest in the list) wins.
+    latest = sorted(view.patient_notes, key=lambda n: n.get("time", ""))[-1]
     if cp and cp.what_matters.strip() == latest["text"].strip():
         return None
     # Timestamps are second-resolution: on a tie, show the contribution rather than risk hiding the patient's voice.

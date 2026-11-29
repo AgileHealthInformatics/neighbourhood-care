@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}FHIR view: {{ p.given_name }} {{ p.family_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>FHIR view: {{ p.given_name }} {{ p.family_name }}</h1>
+    <p class="muted">The same record expressed as a FHIR R4 Bundle shaped towards HL7 UK Core, as another system would receive it.
+    Illustrative only: profiles are declared but the resources have not been validated against UK Core.</p>
+  </div>
+  <div class="right-col">
+    <a class="btn" href="/patients/{{ p.id }}">Back to record</a>
+    <a class="btn" href="/fhir/Patient/{{ p.id }}/$everything">Download JSON</a>
+  </div>
+</div>
+
+<section class="card">
+  <h2>What the bundle contains</h2>
+  <p>{% for t, n in counts.items() %}<span class="chip">{{ n }} {{ t }}</span> {% endfor %}</p>
+  <p class="small muted">Systems request this from <span class="mono">/fhir/Patient/{{ p.id }}/$everything</span>.
+  Producing it is recorded in the audit trail under the same access rules as viewing the record.</p>
+</section>
+
+<section class="card flush">
+<table>
+  <thead><tr><th>Resource</th><th>Id</th><th>UK Core profile</th><th>Summary</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td>{{ r.type }}</td><td class="small mono">{{ r.id }}</td><td class="small">{{ r.profile or '—' }}</td><td class="small">{{ r.summary }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</section>
+
+<section class="card">
+  <h2>Raw JSON</h2>
+  <pre class="fhir-json">{{ pretty }}</pre>
+</section>
+{% endblock %}

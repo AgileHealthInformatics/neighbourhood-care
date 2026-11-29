@@ -24,7 +24,7 @@
 
 <nav class="jump" aria-label="Sections">
   <a href="#summary">Summary</a>{% if spr %}<a href="#spr">SPR</a>{% endif %}<a href="#team">Care team</a><a href="#plan">Care plan</a><a href="#referrals">Referrals</a><a href="#tasks">Tasks</a><a href="#timeline">Timeline</a><a href="#mdt">MDT</a>
-  <a class="right" href="/fhir/Patient/{{ p.id }}/$everything" target="_blank">FHIR bundle</a><a href="/audit?patient_id={{ p.id }}">Record audit</a>
+  <a class="right" href="/patients/{{ p.id }}/fhir">View as FHIR</a><a href="/audit?patient_id={{ p.id }}">Record audit</a>
 </nav>
 
 <div class="grid-2" id="summary">
@@ -62,6 +62,7 @@
     <h2><span class="spr-badge">SPR</span> From the Single Patient Record</h2>
     {% if spr.ok %}<span class="muted small">Retrieved {{ spr.fetched_at|dt }} · access tier <strong>{{ spr.tier }}</strong> · relationship asserted: {{ basis }}</span>{% endif %}
   </div>
+  {% if spr.ok %}<p class="person-view-link"><a class="btn small ghost" href="{{ spr_public_url }}/patient-view/{{ p.nhs_number }}" target="_blank" rel="noopener">Open the person's view ↗</a> <span class="small muted">See the record as {{ p.given_name }} sees it in the SPR, and add to "what matters to me" as them. Opens in a new tab.</span></p>{% endif %}
   {% if not spr.ok %}
     <p class="spr-warn">{{ spr.error }}</p>
   {% else %}
@@ -169,11 +170,14 @@
   {% if spr_enabled() and cp %}
   <div class="spr-status">
     <span class="spr-badge">SPR</span>
-    {% if cp.spr_version %}Published to the Single Patient Record as version {{ cp.spr_version }} on {{ cp.spr_published_at|dt }}. The person and every connected service can see it.
+    {% if cp.spr_version and spr and spr.ok and not spr.care_plan %}<strong class="spr-lost">The SPR has no copy of this plan, although version {{ cp.spr_version }} was published on {{ cp.spr_published_at|dt }}.</strong> Republish so the person and other services can see it.
+    {% elif cp.spr_version %}Published to the Single Patient Record as version {{ cp.spr_version }} on {{ cp.spr_published_at|dt }}. The person and every connected service can see it.
     {% else %}Not yet published to the Single Patient Record, so only this application can see it.{% endif %}
     <form method="post" action="/patients/{{ p.id }}/spr/publish" style="display:inline"><button class="btn small ghost">{{ 'Republish' if cp.spr_version else 'Publish now' }}</button></form>
-    <a class="small" href="{{ spr_public_url }}/patient-view/{{ p.nhs_number }}" target="_blank">Open the person's view</a>
+    {% if spr and spr.ok %}<a class="small" href="{{ spr_public_url }}/patient-view/{{ p.nhs_number }}" target="_blank" rel="noopener">Open the person's view ↗</a>{% endif %}
   </div>
+  {% elif spr_enabled() and spr and spr.ok %}
+  <p class="small"><a href="{{ spr_public_url }}/patient-view/{{ p.nhs_number }}" target="_blank" rel="noopener">Open the person's view ↗</a> to see what {{ p.given_name }} sees in the SPR. Anything they add to "what matters to me" will appear here to start the plan.</p>
   {% endif %}
   {% if cp %}
   <blockquote class="matters"><span>What matters to me</span>{{ cp.what_matters or 'Not yet recorded.' }}</blockquote>

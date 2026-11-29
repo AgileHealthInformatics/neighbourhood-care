@@ -131,6 +131,10 @@ def test_fhir_bundle(client):
     pat = b["entry"][0]["resource"]
     assert pat["identifier"][0]["system"] == "https://fhir.nhs.uk/Id/nhs-number"
     assert is_valid_nhs_number(pat["identifier"][0]["value"])
+    assert "attachment" in r.headers["content-disposition"]
+    page = client.get(f"/patients/{p.id}/fhir")
+    assert page.status_code == 200 and "UKCore-Patient" in page.text and "Download JSON" in page.text
+    assert "View as FHIR" in client.get(f"/patients/{p.id}").text
 
 
 def test_register_patient_validates_nhs_number(client):

@@ -237,3 +237,10 @@ dl.kv.cols { grid-template-columns: repeat(auto-fit, minmax(140px, max-content) 
 .kpi.spr { border-top-color: #3b3f8f; }
 .kpi .n small { font-size: 1rem; color: var(--ink-2); }
 .kpi form { margin-top: .5rem; }
+
+/* Event notifications */
+.pill-ev { display: inline-block; font-size: .74rem; font-weight: bold; padding: .12rem .5rem; border-radius: 999px; background: #e3eaf7; color: #2b4f8c; text-transform: capitalize; white-space: nowrap; }
+.spr-lost { color: var(--red); }
+pre.fhir-json { max-height: 34rem; overflow: auto; background: #f6f7f9; border: 1px solid #e1e4e8; border-radius: 6px; padding: .8rem 1rem; font-size: .8rem; line-height: 1.45; white-space: pre; }
+.right-col .btn { white-space: nowrap; }
+.person-view-link { margin: .2rem 0 .8rem; display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }

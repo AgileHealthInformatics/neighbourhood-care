@@ -6,6 +6,7 @@ em dash METeOR uses as separator is replaced by a colon in line with house style
 from __future__ import annotations
 
 from spr.data import CONCEPT_MAP, ICD_DISPLAY, LOCAL_CODES, LOCAL_DX, SOURCES
+from terminology.content import LOCAL_MAP
 
 from .model import (Binding as B, DataElement, DataElementConcept, DecisionContext, HistoryEvent, Implementation,
                     Issue, ObjectClass, Requirement as R, ValueDomain, ValueMap, ValueMapRow)
@@ -35,6 +36,11 @@ IMPLEMENTATIONS = [
                    "Patient/$summary from the simulated SPR, federating the GP record, a shared care record and central stores."),
     Implementation("SPR-ACCESS", "SPR access request context", "HTTP request headers", "HTTP",
                    "Identity, access tier and legitimate relationship asserted on every SPR request."),
+    Implementation("TERM", "Terminology service", "FHIR R4 terminology resources", "FHIR",
+                   "Code systems, value sets and concept maps served by the terminology service. Paths are Type/id."),
+    Implementation("EVENTS", "Event notification service", "CloudEvents 1.0 envelope", "JSON",
+                   "Events as published to the event notification service. Paths are envelope fields; _filtering is the "
+                   "matching object removed before delivery."),
 ]
 
 # --------------------------------------------------------------------------- object classes
@@ -63,6 +69,7 @@ OBJECT_CLASSES = [
     ObjectClass("NHC-OC-21", "Record item", "Any item returned by the Single Patient Record, regardless of type."),
     ObjectClass("NHC-OC-22", "Patient contribution", "Content a person adds to their own record."),
     ObjectClass("NHC-OC-23", "Neighbourhood", "A defined population and geography served by an integrated neighbourhood team."),
+    ObjectClass("NHC-OC-24", "Event notification", "A lightweight notice that something has happened to a person, sent by a source system through the event notification service."),
 ]
 _OC = {o.name: o.id for o in OBJECT_CLASSES}
 
@@ -168,7 +175,7 @@ VALUE_DOMAINS = [
         ["draft", "requested", "received", "accepted", "rejected", "ready", "cancelled", "in-progress", "on-hold",
          "failed", "completed", "entered-in-error"], code_system="http://hl7.org/fhir/task-status",
         layer="National core", steward=NAT, status="Standard"),
-    _vd("NHC-VD-038", "Task origin, local code", "String", "Code", "What gave rise to a task.", ["Manual", "MDT", "Referral"]),
+    _vd("NHC-VD-038", "Task origin, local code", "String", "Code", "What gave rise to a task.", ["Manual", "MDT", "Referral", "Event"]),
     _vd("NHC-VD-039", "Contact type, local code", "String", "Code", "The mode of a contact.",
         ["Home visit", "Telephone", "Clinic", "Video", "Care home visit"]),
     _vd("NHC-VD-040", "Legitimate relationship basis, local code", "String", "Code",
@@ -183,6 +190,7 @@ VALUE_DOMAINS = [
          ("mapped-from-icd10", "Translated from ICD-10 to SNOMED CT"),
          ("unmapped-code", "ICD-10 code with no SNOMED CT mapping"),
          ("unmapped-local-code", "Local code with no national meaning"),
+         ("mapped-from-local-code", "Local code translated to SNOMED CT by the terminology service"),
          ("not-in-gp-record", "Recorded in hospital, not yet in the GP record")],
         code_system="https://spr.example/CodeSystem/data-quality", layer="National core", steward=SPRS),
     _vd("NHC-VD-043", "SPR record source", "URI", "https://spr.example/source/...",
@@ -201,6 +209,15 @@ VALUE_DOMAINS = [
     _vd("NHC-VD-050", "MDT meeting status, local code", "String", "Code", "Whether a meeting has taken place.",
         ["Planned", "Held"]),
     _vd("NHC-VD-051", "Neighbourhood code, local", "String", "A(3)N(2)", "A short code for a neighbourhood."),
+    _vd("NHC-VD-052", "Event type", "String", "Code", "The kind of event published to the event notification service.",
+        [("hospital-admission", "Admitted to hospital"), ("hospital-discharge", "Discharged from hospital"),
+         ("care-plan-patient-contribution", "The person added to their care plan")], layer="National core", steward=SPRS),
+    _vd("NHC-VD-053", "Event processing status, local code", "String", "Code", "What the neighbourhood application did with an event.",
+        ["Actioned", "Not on caseload", "Ignored"]),
+    _vd("NHC-VD-054", "Event identifier", "String", "UUID", "A globally unique identifier for one event, used to discard duplicates.",
+        layer="National core", steward=SPRS),
+    _vd("NHC-VD-055", "Resource locator", "URI", "Absolute URL", "Where the detail behind an event can be retrieved.",
+        layer="National core", steward=SPRS),
 ]
 
 # --------------------------------------------------------------------------- data elements
@@ -236,6 +253,8 @@ de("NHC-DE-0001", "Person: identifier, NHS number", "Person: identifier", "NHC-V
              B("NCC-FHIR", "Patient.identifier[system=https://fhir.nhs.uk/Id/nhs-number].value", obligation="Mandatory"),
              B("SPR", "Patient.identifier[system=https://fhir.nhs.uk/Id/nhs-number].value", obligation="Mandatory"),
              B("NCC-SPR", "CarePlan.subject.identifier.value", obligation="Mandatory"),
+             B("EVENTS", "data.nhs_number", obligation="Mandatory"),
+             B("NCC-DB", "event_inbox.nhs_number", obligation="Mandatory"),
              B("SPR-ACCESS", "identifier query parameter", obligation="Mandatory", vd="")])
 de("NHC-DE-0002", "Person: given name, text", "Person: given name", "NHC-VD-002", "The person's first name.",
    layer="National core", bindings=[B("NCC-DB", "patient.given_name", obligation="Mandatory"),
@@ -273,7 +292,9 @@ de("NHC-DE-0010", "Person: registered GP practice, name", "Person: registered GP
    guide="Carried as a display name only. A live implementation should use the ODS organisation code.",
    bindings=[B("NCC-DB", "patient.registered_practice_id", vd="", note="Reference to care_team."),
              B("NCC-FHIR", "Patient.generalPractitioner.display", fidelity="text"),
-             B("SPR", "Patient.generalPractitioner.display", fidelity="text")])
+             B("SPR", "Patient.generalPractitioner.display", fidelity="text"),
+             B("EVENTS", "_filtering.registered_practice", fidelity="text",
+               note="Used only to match subscriptions, then removed before delivery. Matching on a name, not an ODS code.")])
 de("NHC-DE-0011", "Person: living situation, local code", "Person: living situation", "NHC-VD-012",
    "Who the person lives with, or whether they live in a care home or supported housing.",
    bindings=[B("NCC-DB", "patient.living_situation")])
@@ -295,7 +316,8 @@ de("NHC-DE-0015", "Person: frailty, eFI category", "Person: frailty status", "NH
    bindings=[B("NCC-DB", "patient.efi_category", obligation="Mandatory")])
 de("NHC-DE-0016", "Person: frailty, eFI2 score", "Person: frailty status", "NHC-VD-014",
    "The person's score on the Electronic Frailty Index 2.", layer="National core", status="Standard", steward=NAT,
-   supersedes="NHC-DE-0015", guide="Registered but not yet implemented by any system in the neighbourhood.")
+   supersedes="NHC-DE-0015", reference="SNOMED CT UK edition 1423641000000104 | Electronic Frailty Index 2 score",
+   guide="Registered but not yet implemented by any system in the neighbourhood. The observable concept is available in the terminology service.")
 de("NHC-DE-0017", "Person: frailty, Clinical Frailty Scale score", "Person: frailty status", "NHC-VD-015",
    "The person's level on the Clinical Frailty Scale, assessed by a clinician.", layer="National core",
    status="Standard", steward=NAT, bindings=[B("NCC-DB", "patient.cfs_score")])
@@ -340,22 +362,32 @@ de("NHC-DE-0030", "Condition: diagnosis, SNOMED CT code", "Condition: diagnosis"
    bindings=[B("NCC-DB", "condition.snomed_code", obligation="Mandatory"),
              B("NCC-FHIR", "Condition.code.coding[system=http://snomed.info/sct].code"),
              B("SPR", "Condition.code.coding[system=http://snomed.info/sct].code",
-               note="Includes SNOMED CT codings the SPR adds when translating ICD-10 (userSelected false).")])
+               note="Includes SNOMED CT codings the SPR adds when translating ICD-10 or local codes (userSelected false)."),
+             B("TERM", "CodeSystem/snomed-subset", note="The code system every SNOMED CT value is validated against.", vd="")])
 de("NHC-DE-0031", "Condition: diagnosis, ICD-10 code", "Condition: diagnosis", "NHC-VD-018",
    "The condition, identified by an ICD-10 code.", layer="National core", status="Standard", steward=NAT,
    guide="Arrives from hospital sources. Translated to SNOMED CT with NHC-VM-07, where equivalence is often inexact.",
-   bindings=[B("SPR", "Condition.code.coding[system=http://hl7.org/fhir/sid/icd-10].code")])
+   bindings=[B("SPR", "Condition.code.coding[system=http://hl7.org/fhir/sid/icd-10].code"),
+             B("TERM", "CodeSystem/icd10-subset", vd=""),
+             B("TERM", "ConceptMap/icd10-to-snomed", value_map="NHC-VM-07", vd="",
+               note="Translation to SNOMED CT applied by the SPR at query time.")])
 de("NHC-DE-0032", "Condition: diagnosis, Riverside General local code", "Condition: diagnosis", "NHC-VD-019",
    "The condition, identified by a code local to Riverside General Hospital.", layer="Regional (ICS)",
    status="Recorded", steward=RGH,
    guide="Recorded so that its use is visible. It has no national meaning and should be replaced at source.",
-   bindings=[B("SPR", f"Condition.code.coding[system={LOCAL_DX}].code")])
+   bindings=[B("SPR", f"Condition.code.coding[system={LOCAL_DX}].code"),
+             B("TERM", "ConceptMap/riverside-general-to-snomed", value_map="NHC-VM-08", vd="",
+               note="One of three local codes has a national equivalent.")])
 de("NHC-DE-0033", "Condition: diagnosis, display text", "Condition: diagnosis", "NHC-VD-006",
    "A human-readable name for the condition.", layer="National core",
    bindings=[B("NCC-DB", "condition.display"), B("NCC-FHIR", "Condition.code.text"), B("SPR", "Condition.code.text")])
 de("NHC-DE-0034", "Condition: condition group, local code", "Condition: condition group", "NHC-VD-021",
    "The priority condition group the condition belongs to.", derived_from=["NHC-DE-0030"],
-   derivation="Assigned from the SNOMED CT code by a local table.", bindings=[B("NCC-DB", "condition.category")])
+   derivation="Value set membership in the terminology service, first match wins: dementia, CVD, diabetes, COPD, "
+              "mental health (excluding dementia). The synthetic seed still uses an equivalent local table.",
+   bindings=[B("NCC-DB", "condition.category"),
+             B("TERM", "ValueSet/priority-long-term-conditions", obligation="Derived", vd="",
+               note="Union of the five intensional condition group value sets.")])
 de("NHC-DE-0035", "Condition: onset date", "Condition: onset", "NHC-VD-003",
    "The date the condition began, as far as known.", layer="National core",
    bindings=[B("NCC-DB", "condition.onset_date"), B("NCC-FHIR", "Condition.onsetDateTime")])
@@ -377,7 +409,7 @@ de("NHC-DE-0042", "Allergy or intolerance: substance or finding, SNOMED CT code"
    steward=NAT, bindings=[B("SPR", "AllergyIntolerance.code.coding.code")])
 de("NHC-DE-0043", "Laboratory test: test, LOINC code", "Laboratory test: test", "NHC-VD-020",
    "The test performed.", layer="National core", status="Standard", steward=NAT,
-   bindings=[B("SPR", "Observation.code.coding.code")])
+   bindings=[B("SPR", "Observation.code.coding.code"), B("TERM", "CodeSystem/loinc-subset", vd="")])
 de("NHC-DE-0044", "Laboratory test: result, quantity", "Laboratory test: result", "NHC-VD-044",
    "The numeric result and its unit.", layer="National core", status="Recorded", steward=SPRS,
    guide="Units are free text. UCUM coding is needed before results can be compared across laboratories.",
@@ -606,6 +638,30 @@ de("NHC-DE-0160", "Neighbourhood: name, text", "Neighbourhood: name", "NHC-VD-00
 de("NHC-DE-0161", "Neighbourhood: code", "Neighbourhood: code", "NHC-VD-051", "A short code for the neighbourhood.",
    sensitivity="Non-personal", bindings=[B("NCC-DB", "neighbourhood.code")])
 
+# Event notifications ------------------------------------------------------------------
+de("NHC-DE-0170", "Event notification: identifier", "Event notification: identifier", "NHC-VD-054",
+   "The unique identifier of the event, used by subscribers to discard duplicates.", layer="National core", steward=SPRS,
+   sensitivity="Non-personal", bindings=[B("EVENTS", "id", obligation="Mandatory"), B("NCC-DB", "event_inbox.event_id")])
+de("NHC-DE-0171", "Event notification: event type, code", "Event notification: type", "NHC-VD-052",
+   "What happened.", layer="National core", steward=SPRS, sensitivity="Non-personal",
+   bindings=[B("EVENTS", "type", obligation="Mandatory"), B("NCC-DB", "event_inbox.event_type")])
+de("NHC-DE-0172", "Event notification: occurred date and time", "Event notification: timing", "NHC-VD-004",
+   "When the event happened, as stated by the publisher.", layer="National core", steward=SPRS,
+   bindings=[B("EVENTS", "time", obligation="Mandatory"), B("NCC-DB", "event_inbox.occurred_at")])
+de("NHC-DE-0173", "Event notification: source, URI", "Event notification: source", "NHC-VD-043",
+   "The system that published the event.", layer="National core", steward=SPRS, sensitivity="Non-personal",
+   bindings=[B("EVENTS", "source", obligation="Mandatory"), B("NCC-DB", "event_inbox.source")])
+de("NHC-DE-0174", "Event notification: detail locator, URI", "Event notification: detail locator", "NHC-VD-055",
+   "Where a subscriber with a legitimate relationship can retrieve the detail.", layer="National core", steward=SPRS,
+   guide="The neighbourhood application stores the locator but does not follow it with system credentials.",
+   bindings=[B("EVENTS", "dataref"), B("NCC-DB", "event_inbox.dataref")])
+de("NHC-DE-0175", "Event notification: processing status, local code", "Event notification: processing status",
+   "NHC-VD-053", "What the neighbourhood application did with the event.", bindings=[B("NCC-DB", "event_inbox.status")])
+de("NHC-DE-0176", "Event notification: action taken, text", "Event notification: action", "NHC-VD-005",
+   "The tasks, MDT listings and updates the event produced.", bindings=[B("NCC-DB", "event_inbox.action_taken")])
+de("NHC-DE-0177", "Event notification: received date and time", "Event notification: receipt", "NHC-VD-004",
+   "When the neighbourhood application received the event.", bindings=[B("NCC-DB", "event_inbox.received_at")])
+
 # Data element concepts are derived from the elements, so each is registered once.
 DATA_ELEMENT_CONCEPTS: list[DataElementConcept] = []
 for _e in DATA_ELEMENTS:
@@ -649,7 +705,15 @@ VALUE_MAPS = [
                  {"equivalent": "equivalent", "source is narrower than target": "narrower",
                   "source is broader than target": "wider"}[rel])
               for icd, (sct, disp, rel) in CONCEPT_MAP.items()], SPRS,
-             "Applied by the SPR at query time. Illustrative only: not the NHS England published map."),
+             "Held in the terminology service as ConceptMap icd10-to-snomed and applied by the SPR at query time. "
+             "Equivalence here is read from the source; the FHIR ConceptMap uses the R4 convention, read from the target. "
+             "Illustrative only: not the NHS England published map."),
+    ValueMap("NHC-VM-08", "Riverside General local codes to SNOMED CT", "NHC-VD-019", "NHC-VD-017",
+             [R_(f"{c} {d}", f"{LOCAL_MAP[c][0]} {LOCAL_MAP[c][1]}" if c in LOCAL_MAP else "",
+                 "equivalent" if c in LOCAL_MAP else "no equivalent",
+                 "" if c in LOCAL_MAP else "No national concept agreed; raised with the hospital.")
+              for c, d in LOCAL_CODES], "Terminology service (simulated)",
+             "Held in the terminology service as ConceptMap riverside-general-to-snomed."),
 ]
 
 # --------------------------------------------------------------------------- decision contexts
@@ -711,6 +775,15 @@ DECISION_CONTEXTS = [
                      R("R3", "Test codes are valid LOINC codes", 100, "loinc_valid", ["NHC-DE-0043"])]),
 ]
 
+DECISION_CONTEXTS.append(
+    DecisionContext("NHC-DC-09", "Responding to hospital admission and discharge", "Receipt of an event notification",
+                    "Turns a notification that a person on the caseload has been admitted or discharged into action by "
+                    "their lead professional, without anyone having to look.", LOCAL,
+                    ["NHC-DE-0171", "NHC-DE-0001", "NHC-DE-0172", "NHC-DE-0010"], ["NHC-DE-0110", "NHC-DE-0132", "NHC-DE-0018"],
+                    [R("R1", "Events about people on the caseload are actioned", 100, "events_actioned", ["NHC-DE-0175"]),
+                     R("R2", "Events identify the person by a valid NHS number", 100, "events_nhs_valid", ["NHC-DE-0001"]),
+                     R("R3", "Events are actioned within one day of occurring", 100, "events_timely", ["NHC-DE-0172", "NHC-DE-0177"])]))
+
 # --------------------------------------------------------------------------- authored issues
 
 ISSUES = [
@@ -722,7 +795,8 @@ ISSUES = [
           "A locally recorded sex is written to FHIR Patient.gender, which means administrative gender. Receivers cannot tell which concept they hold.",
           "Agree which concept the neighbourhood needs, and use the national representation for it."),
     Issue("NHC-IS-03", "Organisations identified by name, not ODS code", ["NHC-DE-0010", "NHC-DE-0063"], "Missing national code",
-          "Registered practice and team organisation are held and exchanged as display names.",
+          "Registered practice and team organisation are held and exchanged as display names. Event subscriptions "
+          "therefore filter on a practice name, which breaks silently if the name changes.",
           "Bind both to ODS organisation codes."),
     Issue("NHC-IS-04", "End of life wishes flattened into narrative", ["NHC-DE-0085", "NHC-DE-0086", "NHC-DE-0087"],
           "Lossy translation",
@@ -735,8 +809,9 @@ ISSUES = [
           "CarePlan.period.end means the plan stops applying; the application uses it for the review date.",
           "Carry the review date in a dedicated element or extension."),
     Issue("NHC-IS-07", "Local hospital codes reach the national record", ["NHC-DE-0032", "NHC-DE-0150"], "Local variation",
-          "Riverside General sends diagnoses coded in a local scheme with no national meaning. The SPR can only flag them.",
-          "Map at source to SNOMED CT; register the local scheme until it is retired."),
+          "Riverside General sends diagnoses coded in a local scheme with no national meaning. The terminology service "
+          "maps one of the three codes to SNOMED CT; the other two can only be flagged.",
+          "Agree national concepts for the remaining codes and map at source; register the local scheme until it is retired."),
     Issue("NHC-IS-08", "ICD-10 to SNOMED CT translation is not equivalence", ["NHC-DE-0031", "NHC-DE-0030"], "Semantic gap",
           "Several ICD-10 codes map to SNOMED CT concepts that are broader or narrower, producing probable duplicates and shifted meaning.",
           "Use the published national map with its equivalence attributes, and de-duplicate using SNOMED CT subsumption."),

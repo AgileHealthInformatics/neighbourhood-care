@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Browse{% endblock %}
+{% block content %}
+<h1>Terminology service</h1>
+<p class="muted" style="max-width:900px">Shared meaning, provided once as a service. The SPR uses it to translate hospital codes and detect duplicate diagnoses; the neighbourhood application uses it to place conditions in priority groups; the metadata catalogue uses it to check that codes exist and belong to the right value sets.</p>
+<section class="card">
+  <h2>Look up a code</h2>
+  <form method="get" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:end">
+    <label class="small"><strong>Code system</strong><br><select name="system">{% for cs in T.code_systems() %}<option value="{{ cs.url }}" {{ 'selected' if system == cs.url }}>{{ cs.title }}</option>{% endfor %}</select></label>
+    <label class="small"><strong>Code</strong><br><input name="code" value="{{ code }}" placeholder="for example 59621000"></label>
+    <button class="btn">Look up</button>
+  </form>
+  {% if code and not result %}<p class="pill eq-unmatched" style="margin-top:.8rem">Not found in this code system</p>{% endif %}
+  {% if result %}
+  <table style="margin-top:.8rem"><tbody>
+    <tr><th>Display</th><td><strong>{{ result.display }}</strong> <span class="mono muted">{{ result.code }}</span></td></tr>
+    {% if result.parent is defined %}
+    <tr><th>Ancestors</th><td>{% for a in ancestors %}<a href="/?code={{ a }}">{{ T.SNOMED_CONCEPTS[a][0] }}</a>{{ ' · ' if not loop.last }}{% else %}None (top level){% endfor %}</td></tr>
+    <tr><th>Children</th><td>{% for c in result.child %}<a href="/?code={{ c }}">{{ T.SNOMED_CONCEPTS[c][0] }}</a>{{ ' · ' if not loop.last }}{% else %}None{% endfor %}</td></tr>
+    <tr><th>Priority group</th><td>{{ E.classify(code) }}</td></tr>
+    {% endif %}
+  </tbody></table>
+  {% endif %}
+</section>
+<div class="grid">
+  <section class="card"><h2>Code systems</h2><table><thead><tr><th>Code system</th><th>Concepts</th><th>Content</th></tr></thead><tbody>
+  {% for cs in T.code_systems() %}<tr><td><strong>{{ cs.title }}</strong><div class="mono small muted">{{ cs.url }}</div></td><td>{{ cs.count }}</td><td><span class="pill">{{ cs.content }}</span></td></tr>{% endfor %}</tbody></table></section>
+  <section class="card"><h2>Value sets</h2><table><tbody>
+  {% for vs in T.value_sets() %}<tr><td><a href="/valueset/{{ vs.id }}"><strong>{{ vs.title }}</strong></a><div class="small muted">{{ vs.description }}</div></td>{% set n = E.expand(vs.url).expansion.total %}<td>{{ n }} code{{ "s" if n != 1 }}</td></tr>{% endfor %}</tbody></table>
+  <h2 style="margin-top:1rem">Concept maps</h2><table><tbody>
+  {% for cm in T.concept_maps() %}<tr><td><a href="/conceptmap/{{ cm.id }}"><strong>{{ cm.title }}</strong></a><div class="small muted">{{ cm.description }}</div></td><td><span class="pill">{{ cm.status }}</span></td></tr>{% endfor %}</tbody></table></section>
+</div>
+{% endblock %}

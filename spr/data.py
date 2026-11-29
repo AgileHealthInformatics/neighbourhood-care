@@ -34,37 +34,15 @@ SOURCES = {
     SRC + "patient": "Contributed by the patient",
 }
 
-# Illustrative ICD-10 to SNOMED CT map. Not the NHS England published map.
-CONCEPT_MAP = {
-    "I50.9": ("84114007", "Heart failure", "equivalent"),
-    "E11.9": ("44054006", "Type 2 diabetes mellitus", "source is narrower than target"),
-    "J44.9": ("13645005", "Chronic obstructive pulmonary disease", "equivalent"),
-    "I48.9": ("49436004", "Atrial fibrillation", "source is broader than target"),
-    "F03": ("52448006", "Dementia", "equivalent"),
-    "I10": ("59621000", "Essential hypertension", "equivalent"),
-    "I25.9": ("414545008", "Ischaemic heart disease", "source is narrower than target"),
-    "N18.9": ("709044004", "Chronic kidney disease", "equivalent"),
-}
-ICD_DISPLAY = {
-    "I50.9": "Heart failure, unspecified",
-    "E11.9": "Type 2 diabetes mellitus without complications",
-    "J44.9": "Chronic obstructive pulmonary disease, unspecified",
-    "I48.9": "Atrial fibrillation and atrial flutter, unspecified",
-    "F03": "Unspecified dementia",
-    "I10": "Essential (primary) hypertension",
-    "I25.9": "Chronic ischaemic heart disease, unspecified",
-    "N18.9": "Chronic kidney disease, unspecified",
-}
+# Code content now lives in the terminology service; imported so that data generation
+# uses the same codes the terminology service serves.
+from terminology.content import CONCEPT_MAP, ICD_DISPLAY, LOCAL_CODES  # noqa: E402
+
 SNOMED_TO_ICD = {v[0]: k for k, v in CONCEPT_MAP.items()}
 SNOMED_TO_ICD["38341003"] = "I10"  # GP codes the parent concept; hospital codes the child
 # Minimal subsumption ("is a") knowledge that a terminology server would provide.
 IS_A = {"59621000": "38341003", "433144002": "709044004", "26929004": "52448006"}
 
-LOCAL_CODES = [
-    ("RGH-DX-0457", "Frailty syndrome"),
-    ("RGH-DX-0112", "Fall, mechanical, at home"),
-    ("RGH-DX-0890", "Social admission, carer breakdown"),
-]
 HOSPITAL_NEW_DX = [("49436004", "Atrial fibrillation"), ("433144002", "Chronic kidney disease stage 3"),
                    ("84114007", "Heart failure")]
 

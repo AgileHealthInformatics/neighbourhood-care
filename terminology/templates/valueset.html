@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ vs.title }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/">Browse</a></p>
+<h1>{{ vs.title }}</h1>
+<p class="mono small">{{ vs.url }}</p><p>{{ vs.description }}</p>
+<div class="grid">
+<section class="card"><h2>Definition</h2><pre>{{ vs.compose|tojson(indent=2) }}</pre>
+<p class="small muted">Intensional: membership is computed from the SNOMED CT hierarchy, so a new descendant concept joins the group without anyone editing a list.</p></section>
+<section class="card"><h2>Expansion ({{ exp.expansion.total }})</h2><table><tbody>{% for c in exp.expansion.contains %}<tr><td class="mono small">{{ c.code }}</td><td>{{ c.display }}</td></tr>{% endfor %}</tbody></table></section>
+</div>
+{% endblock %}

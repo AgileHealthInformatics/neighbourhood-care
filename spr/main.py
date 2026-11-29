@@ -21,7 +21,17 @@ from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from .data import (CONCEPT_MAP, DQ, ICD10, IS_A, LOCAL_DX, NHS_SYSTEM, SNOMED, SOURCES, SRC, build_store)
+from terminology import client as terminology
+from terminology.content import BASE as TERM_BASE
+
+from . import publisher, store
+from .data import CONCEPT_MAP, DQ, ICD10, LOCAL_DX, NHS_SYSTEM, SNOMED, SOURCES, SRC, build_store
+
+ICD10_MAP = f"{TERM_BASE}/ConceptMap/icd10-to-snomed"
+LOCAL_MAP = f"{TERM_BASE}/ConceptMap/riverside-general-to-snomed"
+# FHIR R4 equivalence is read from target to source; turn it into plain words.
+_EQUIV_WORDS = {"equivalent": "equivalent", "wider": "source is narrower than target",
+                "narrower": "source is broader than target"}
 
 STORE: dict[str, dict] = {}
 CAREPLANS: dict[str, dict] = {}
@@ -40,9 +50,18 @@ ORDER = TIERS["clinical"]
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    load()
+    yield
+
+
+def load() -> None:
+    """Regenerate the synthetic base content, then replay what was received and persisted."""
     if not STORE:
         STORE.update(build_store())
-    yield
+    CAREPLANS.update(store.load_careplans())
+    for nhs, res in store.load_resources():
+        items = STORE.get(nhs, {}).setdefault(res["resourceType"], [])
+        items[:] = [r for r in items if r["id"] != res["id"]] + [res]
 
 
 app = FastAPI(title="Simulated Single Patient Record", version="0.1.0", lifespan=lifespan,
@@ -100,33 +119,42 @@ def _nhs(identifier: str) -> str:
 
 # --------------------------------------------------------------------------- semantic annotation
 
+def _duplicates_gp(code: str, gp_codes: set[str]) -> bool:
+    """True if the concept is the same as, or more specific than, a GP-recorded concept (asked of the terminology service)."""
+    return any(terminology.subsumes(code, g) in ("equivalent", "subsumed-by") for g in gp_codes)
+
+
 def annotate_condition(res: dict, gp_codes: set[str]) -> dict:
-    """Apply concept mapping and data-quality flags at query time, as an SPR
-    federating differently coded sources would need to."""
+    """Apply concept mapping and data-quality flags at query time, using the shared
+    terminology service, as an SPR federating differently coded sources would need to."""
     res = copy.deepcopy(res)
     coding = res["code"]["coding"][0]
     tags = []
-    if coding["system"] == ICD10:
-        mapped = CONCEPT_MAP.get(coding["code"])
-        if mapped:
-            target, display, rel = mapped
-            res["code"]["coding"].append({"system": SNOMED, "code": target, "display": display, "userSelected": False})
-            if target in gp_codes or IS_A.get(target) in gp_codes:
+    if coding["system"] in (ICD10, LOCAL_DX):
+        is_icd = coding["system"] == ICD10
+        t = terminology.translate(coding["system"], coding["code"], SNOMED, ICD10_MAP if is_icd else LOCAL_MAP)
+        match = next((m for m in t["match"] if m["equivalence"] != "unmatched" and m["concept"]), None)
+        label = f"ICD-10 {coding['code']}" if is_icd else f"local code {coding['code']}"
+        if match:
+            target = match["concept"]["code"]
+            rel = _EQUIV_WORDS.get(match["equivalence"], match["equivalence"])
+            res["code"]["coding"].append({"system": SNOMED, "code": target, "display": match["concept"]["display"],
+                                          "userSelected": False})
+            if _duplicates_gp(target, gp_codes):
                 tags.append({"system": DQ, "code": "possible-duplicate",
-                             "display": f"Possible duplicate of a GP-recorded condition. ICD-10 {coding['code']} maps to "
-                                        f"SNOMED CT {target} ({rel})."})
+                             "display": f"Possible duplicate of a GP-recorded condition. {label} maps to SNOMED CT {target} ({rel})."})
             else:
-                tags.append({"system": DQ, "code": "mapped-from-icd10",
-                             "display": f"Mapped from ICD-10 {coding['code']} to SNOMED CT {target} ({rel})."})
-        else:
+                tags.append({"system": DQ, "code": "mapped-from-icd10" if is_icd else "mapped-from-local-code",
+                             "display": f"Mapped from {label} to SNOMED CT {target} ({rel}) by the terminology service."})
+        elif is_icd:
             tags.append({"system": DQ, "code": "unmapped-code",
-                         "display": f"ICD-10 {coding['code']} has no SNOMED CT mapping in this SPR."})
-    elif coding["system"] == LOCAL_DX:
-        tags.append({"system": DQ, "code": "unmapped-local-code",
-                     "display": "Local hospital code with no national equivalent. Its meaning cannot be verified "
-                                "outside the hospital."})
+                         "display": f"ICD-10 {coding['code']} has no SNOMED CT mapping in the terminology service."})
+        else:
+            tags.append({"system": DQ, "code": "unmapped-local-code",
+                         "display": "Local hospital code with no national equivalent in the terminology service. "
+                                    "Its meaning cannot be verified outside the hospital."})
     elif coding["system"] == SNOMED and res["meta"]["source"] != SRC + "gp-connect":
-        if coding["code"] not in gp_codes and IS_A.get(coding["code"]) not in gp_codes:
+        if not _duplicates_gp(coding["code"], gp_codes):
             tags.append({"system": DQ, "code": "not-in-gp-record",
                          "display": "Recorded in hospital. Not yet present in the GP record."})
     if tags:
@@ -222,6 +250,7 @@ async def careplan_update(rid: str, request: Request):
     body["meta"] = {"versionId": str(version), "lastUpdated": _now(), "source": SRC + "int-riverside"}
     body["note"] = [nt for nt in body.get("note", []) if nt.get("authorReference", {}).get("type") != "Patient"] + patient_notes
     CAREPLANS[nhs] = body
+    store.save_careplan(nhs, body)
     _audit(ctx.user, ctx.org, "Care plan contributed", nhs, f"Version {version}; status {body.get('status')}", ctx.tier)
     return fhir(body, 201 if version == 1 else 200)
 
@@ -248,9 +277,16 @@ def console(request: Request):
         for c in _view(nhs)["conditions"]:
             for t in c["meta"].get("tag", []):
                 flags[t["code"]] = flags.get(t["code"], 0) + 1
+    people = sorted(((nhs, rec["Patient"][0]) for nhs, rec in STORE.items()),
+                    key=lambda x: x[1]["name"][0]["family"])
+    live = sorted(((nhs, e) for nhs, rec in STORE.items() for e in rec.get("Encounter", []) if "-live-" in e["id"]),
+                  key=lambda x: x[1]["meta"]["lastUpdated"], reverse=True)
     return templates.TemplateResponse(request, "console.html", {
         "patients": len(STORE), "counts": counts, "careplans": CAREPLANS, "audit": AUDIT[:120],
-        "flags": flags, "concept_map": CONCEPT_MAP, "tiers": TIERS})
+        "flags": flags, "concept_map": CONCEPT_MAP, "tiers": TIERS, "people": people, "live": live,
+        "in_progress": {nhs for nhs, e in live if e["status"] == "in-progress"},
+        "events_on": publisher.enabled(), "persistent": store.persistent(), "msg": request.query_params.get("msg"),
+        "terminology_remote": terminology.remote()})
 
 
 @app.get("/patient-view", response_class=HTMLResponse, include_in_schema=False)
@@ -285,5 +321,71 @@ def patient_contribute(nhs: str, text: str = Form(...)):
         "time": _now(), "text": text.strip()})
     cp["meta"]["lastUpdated"] = _now()
     CAREPLANS[nhs] = cp
+    store.save_careplan(nhs, cp)
     _audit("Patient (simulated login)", "Patient view", "Patient contributed 'what matters to me'", nhs, text.strip()[:80])
+    ok, detail = publisher.publish("care-plan-patient-contribution", nhs, p["generalPractitioner"][0]["display"],
+                                   SRC + "patient", f"CarePlan/{cp['id']}", "")
+    _audit("SPR", "Event publication", "Event published" if ok else "Event not published", nhs, detail)
     return RedirectResponse(f"/patient-view/{nhs}?saved=1", status_code=303)
+
+
+# --------------------------------------------------------------------------- simulated hospital events
+
+def _find(rtype: str, rid: str) -> tuple[Optional[str], Optional[dict]]:
+    for nhs, rec in STORE.items():
+        for r in rec.get(rtype, []):
+            if r["id"] == rid:
+                return nhs, r
+    return None, None
+
+
+@app.get("/fhir/Encounter/{rid}", tags=["FHIR"])
+def encounter_read(rid: str, request: Request):
+    """Read one encounter (the target of an event's dataref). Clinical and care tiers only."""
+    ctx = context(request)
+    if isinstance(ctx, JSONResponse):
+        return ctx
+    if "Encounter" not in TIERS[ctx.tier]:
+        return outcome("error", "forbidden", f"Access tier '{ctx.tier}' may not read encounters", 403)
+    nhs, enc = _find("Encounter", rid)
+    if not enc:
+        return outcome("error", "not-found", f"Encounter/{rid} not found", 404)
+    _audit(ctx.user, ctx.org, "Encounter read", nhs, rid, ctx.tier)
+    return fhir(enc)
+
+
+@app.post("/console/hospital-event", include_in_schema=False)
+def hospital_event(nhs: str = Form(...), event: str = Form(...), reason: str = Form("")):
+    """Simulate Riverside General recording an admission or discharge in the shared care record."""
+    if nhs not in STORE:
+        return RedirectResponse("/?msg=Unknown+NHS+number", status_code=303)
+    rec = STORE[nhs]
+    patient = rec["Patient"][0]
+    today = datetime.now().date().isoformat()
+    if event == "admission":
+        enc = {"resourceType": "Encounter", "id": f"enc-{nhs}-live-{datetime.now():%Y%m%d%H%M%S}",
+               "meta": {"source": SRC + "shcr-riverside", "lastUpdated": _now()}, "status": "in-progress",
+               "class": {"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "IMP", "display": "inpatient encounter"},
+               "type": [{"text": "Emergency admission"}],
+               "subject": {"reference": f"Patient/{patient['id']}", "identifier": {"system": NHS_SYSTEM, "value": nhs}},
+               "period": {"start": today}, "reasonCode": [{"text": reason.strip() or "Emergency admission"}],
+               "serviceProvider": {"display": "Riverside General Hospital"}}
+        rec.setdefault("Encounter", []).append(enc)
+        etype = "hospital-admission"
+    elif event == "discharge":
+        open_enc = [e for e in rec.get("Encounter", []) if e["status"] == "in-progress"]
+        if not open_enc:
+            return RedirectResponse("/?msg=No+current+admission+to+discharge", status_code=303)
+        enc = open_enc[-1]
+        enc["status"], enc["period"]["end"] = "finished", today
+        enc["meta"]["lastUpdated"] = _now()
+        etype = "hospital-discharge"
+    else:
+        return RedirectResponse("/?msg=Unknown+event", status_code=303)
+    store.save_resource(nhs, enc)
+    _audit("Riverside General Hospital", "Shared care record", f"Hospital {event} recorded", nhs, enc["reasonCode"][0]["text"])
+    ok, detail = publisher.publish(etype, nhs, patient["generalPractitioner"][0]["display"], SRC + "shcr-riverside",
+                                   f"Encounter/{enc['id']}", "")
+    _audit("SPR", "Event publication", "Event published" if ok else "Event not published", nhs, detail)
+    from urllib.parse import quote
+    return RedirectResponse(f"/?msg={quote(('Recorded and ' if ok else 'Recorded, but not ') + 'published: ' + detail)}", status_code=303)

@@ -73,7 +73,7 @@ def test_conformance_run():
     kinds = {i["kind"] for i in r.issues}
     assert {"Superseded in use", "Registered, not implemented", "Undocumented data"} <= kinds
     unmet = {(q.context, q.requirement) for q in r.requirements if q.met is False}
-    assert ("NHC-DC-05", "R1") in unmet and ("NHC-DC-08", "R1") in unmet
+    assert ("NHC-DC-05", "R2") in unmet and ("NHC-DC-08", "R1") in unmet
 
 
 @pytest.mark.parametrize("path", ["/", "/elements", "/elements?impl=SPR&fidelity=text", "/elements/NHC-DE-0015",

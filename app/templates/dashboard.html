@@ -63,6 +63,16 @@
       <p><strong>{{ next_mdt.title }}</strong><br><span class="muted">{{ next_mdt.scheduled_for|dt }} · {{ next_mdt.location }}</span></p>
       <p>{{ next_mdt.cases|length }} people listed for discussion.</p>
     {% else %}<p class="muted">No MDT scheduled. <a href="/mdt">Schedule one</a>.</p>{% endif %}
+    {% if events_enabled() %}
+    <h3 class="h4">Recent event notifications</h3>
+    <ul class="rows">
+      {% for e in recent_events %}
+      <li><div><span class="pill-ev">{{ e.event_type|replace('-', ' ') }}</span> {% if basis.get(e.patient_id) %}<a href="/patients/{{ e.patient_id }}">{{ e.patient.full_name }}</a>{% else %}<span class="restricted">Restricted record</span>{% endif %}
+        <div class="muted small">{{ e.received_at|dt }} · {{ e.action_taken }}</div></div></li>
+      {% else %}<li class="muted">None yet. Hospital admissions and discharges for the neighbourhood's registered population arrive here.</li>{% endfor %}
+    </ul>
+    <a class="small" href="/events">All event notifications</a>
+    {% endif %}
     <h3 class="h4">Highest-risk people without an agreed plan</h3>
     <ul class="rows">
       {% for p in no_plan %}

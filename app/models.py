@@ -251,6 +251,26 @@ class MDTCase(Base):
     patient: Mapped[Patient] = relationship(back_populates="mdt_cases")
 
 
+class EventInbox(Base):
+    """A lightweight event notification received from the event notification service."""
+
+    __tablename__ = "event_inbox"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    event_type: Mapped[str] = mapped_column(String(60))
+    nhs_number: Mapped[str] = mapped_column(String(10))
+    occurred_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    source: Mapped[str] = mapped_column(String(200), default="")
+    dataref: Mapped[str] = mapped_column(String(300), default="")
+    patient_id: Mapped[Optional[int]] = mapped_column(ForeignKey("patient.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="Actioned")
+    action_taken: Mapped[str] = mapped_column(Text, default="")
+
+    patient: Mapped[Optional[Patient]] = relationship()
+
+
 class AccessGrant(Base):
     """Time-limited emergency ("break-glass") access to a restricted record."""
 

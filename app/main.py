@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import models as m
-from . import spr_client
+from . import events_client, spr_client
 from .db import Base, SessionLocal, engine, get_db
 from .fhir import patient_bundle
 from .seed import CONDITIONS, seed
@@ -47,6 +47,10 @@ async def lifespan(_: FastAPI):
     _upgrade_schema()
     with SessionLocal() as db:
         seed(db)
+        practices = [t.name for t in db.scalars(select(m.CareTeam).where(m.CareTeam.team_type == "GP practice"))]
+    if events_client.enabled():
+        import threading
+        threading.Thread(target=events_client.subscribe, args=(practices,), daemon=True).start()
     yield
 
 
@@ -62,7 +66,7 @@ templates = Jinja2Templates(directory=BASE / "templates")
 templates.env.filters["nhs"] = format_nhs
 templates.env.filters["d"] = lambda v: v.strftime("%d %b %Y") if v else ""
 templates.env.filters["dt"] = lambda v: v.strftime("%d %b %Y, %H:%M") if v else ""
-templates.env.globals.update(catalogue_url=os.getenv("CATALOGUE_PUBLIC_URL", ""), spr_enabled=spr_client.enabled, spr_public_url=spr_client.SPR_PUBLIC_URL, age=age, risk=risk, cohorts=cohorts, care_plan_state=care_plan_state,
+templates.env.globals.update(events_enabled=events_client.enabled, catalogue_url=os.getenv("CATALOGUE_PUBLIC_URL", ""), spr_enabled=spr_client.enabled, spr_public_url=spr_client.SPR_PUBLIC_URL, age=age, risk=risk, cohorts=cohorts, care_plan_state=care_plan_state,
                              condition_groups=condition_groups, today=date.today, COHORTS=COHORTS, TIERS=TIERS)
 
 
@@ -134,7 +138,7 @@ def require_access(db: Session, user: m.Practitioner, p: m.Patient) -> str:
 
 @app.exception_handler(HTTPException)
 async def _http_error(request: Request, exc: HTTPException):
-    if request.url.path.startswith(("/api", "/fhir")):
+    if request.url.path.startswith(("/api", "/fhir", "/events/inbox")):
         return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
     with SessionLocal() as db:
         pid = request.cookies.get("practitioner_id", "")
@@ -205,12 +209,14 @@ def dashboard(request: Request, user: m.Practitioner = Depends(current_user), db
                                                     m.MDTMeeting.scheduled_for >= datetime.now() - timedelta(hours=2))
                          .order_by(m.MDTMeeting.scheduled_for))
     published = [p for p in agreed if p.care_plan.spr_version]
+    recent_events = list(db.scalars(select(m.EventInbox).where(m.EventInbox.patient_id.is_not(None))
+                                    .order_by(m.EventInbox.received_at.desc()).limit(5)))
     no_plan = [p for p in complex_ if care_plan_state(p) in ("None", "Draft")]
     no_plan.sort(key=lambda p: risk(p).score, reverse=True)
     return render(request, "dashboard.html", user, active="dashboard", patients=patients, complex_=complex_,
                   agreed=agreed, coverage=coverage, target=CARE_PLAN_TARGET, overdue_reviews=overdue_reviews,
                   cohort_counts=cohort_counts, tier_counts=tier_counts, workload=workload, my_tasks=my_tasks,
-                  my_referrals=my_referrals, next_mdt=next_mdt, no_plan=no_plan[:6], published=published,
+                  my_referrals=my_referrals, next_mdt=next_mdt, no_plan=no_plan[:6], published=published, recent_events=recent_events,
                   basis={p.id: access_basis(db, user, p) for p in patients})
 
 
@@ -538,9 +544,8 @@ def spr_adopt_condition(pid: int, snomed_code: str = Form(...), display: str = F
     p = _writable(db, user, pid)
     if any(c.snomed_code == snomed_code for c in p.conditions):
         return back(f"/patients/{pid}#spr", "Already in the neighbourhood record.")
-    category = next((v[2] for v in CONDITIONS.values() if v[0] == snomed_code), "Other")
-    if snomed_code == "433144002":
-        category = "Other"
+    from terminology import client as terminology
+    category = terminology.classify(snomed_code)  # value set membership in the terminology service
     p.conditions.append(m.Condition(snomed_code=snomed_code, display=display, category=category, onset_date=date.today()))
     audit(db, user, "Condition reconciled from SPR", p, f"SNOMED CT {snomed_code} {display}")
     db.commit()
@@ -560,6 +565,72 @@ def spr_publish_all(user: m.Practitioner = Depends(current_user), db: Session = 
             done, failed = done + ok, failed + (not ok)
     db.commit()
     return back("/", f"{done} agreed care plans published to the SPR" + (f", {failed} failed." if failed else "."))
+
+
+# --------------------------------------------------------------------------- event notifications
+
+EVENT_ACTIONS = {
+    "hospital-admission": ("Admitted to hospital: contact the ward and plan support for discharge", 1),
+    "hospital-discharge": ("Discharged from hospital: contact within 48 hours and review the care plan", 2),
+    "care-plan-patient-contribution": ("Review the person's update to 'what matters to me' and adopt it if agreed", 3),
+}
+
+
+@app.post("/events/inbox", include_in_schema=True, tags=["Events"])
+async def events_inbox(request: Request, db: Session = Depends(get_db)):
+    """Receive a lightweight CloudEvents notification and act on it."""
+    if request.headers.get("x-subscription-token") != events_client.TOKEN:
+        raise HTTPException(401, "Unknown subscription token")
+    ev = await request.json()
+    if db.scalar(select(m.EventInbox).where(m.EventInbox.event_id == ev.get("id"))):
+        return {"status": "duplicate"}
+    nhs = (ev.get("data") or {}).get("nhs_number", "")
+    etype = ev.get("type", "")
+    try:
+        occurred = datetime.fromisoformat(ev["time"]).replace(tzinfo=None) if ev.get("time") else None
+    except ValueError:
+        occurred = None
+    row = m.EventInbox(event_id=ev.get("id", ""), event_type=etype, nhs_number=nhs, occurred_at=occurred,
+                       source=ev.get("source", ""), dataref=ev.get("dataref", ""))
+    p = db.scalar(select(m.Patient).where(m.Patient.nhs_number == nhs))
+    if etype not in EVENT_ACTIONS:
+        row.status, row.action_taken = "Ignored", "Event type not handled"
+    elif not p:
+        row.status, row.action_taken = "Not on caseload", "No neighbourhood record for this NHS number"
+    else:
+        row.patient_id = p.id
+        title, days = EVENT_ACTIONS[etype]
+        lead = p.lead_practitioner
+        team_id = lead.team_id if lead else p.registered_practice_id
+        when = (occurred or datetime.now()).date()
+        db.add(m.Task(patient_id=p.id, title=title, team_id=team_id, assignee_id=lead.id if lead else None,
+                      due_date=date.today() + timedelta(days=days), source="Event"))
+        actions = [f"Task for {db.get(m.CareTeam, team_id).name}" + (f" ({lead.name})" if lead else "")]
+        if etype == "hospital-admission":
+            p.nel_admissions_12m += 1
+            actions.append("admission count updated from the source")
+            mdt = db.scalar(select(m.MDTMeeting).where(m.MDTMeeting.status == "Planned",
+                                                       m.MDTMeeting.scheduled_for >= datetime.now())
+                            .order_by(m.MDTMeeting.scheduled_for))
+            if mdt and not any(c.patient_id == p.id for c in mdt.cases):
+                db.add(m.MDTCase(meeting_id=mdt.id, patient_id=p.id, status="Listed",
+                                 reason=f"Admitted to hospital on {when:%d %b %Y} (event notification)"))
+                actions.append(f"listed for the MDT on {mdt.scheduled_for:%d %b}")
+            elif mdt:
+                actions.append(f"already listed for the MDT on {mdt.scheduled_for:%d %b}")
+        row.action_taken = "; ".join(actions)
+        audit(db, None, f"Event received: {etype}", p, row.action_taken)
+    db.add(row)
+    db.commit()
+    return {"status": row.status, "action_taken": row.action_taken}
+
+
+@app.get("/events", response_class=HTMLResponse)
+def events_page(request: Request, user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    items = list(db.scalars(select(m.EventInbox).order_by(m.EventInbox.received_at.desc(), m.EventInbox.id.desc()).limit(100)))
+    basis = {e.id: access_basis(db, user, e.patient) if e.patient else None for e in items}
+    return render(request, "events.html", user, active="events", items=items, basis=basis,
+                  status=events_client.STATUS, types=events_client.EVENT_TYPES)
 
 
 # --------------------------------------------------------------------------- worklists
@@ -707,6 +778,14 @@ def api_patient(pid: int, user: m.Practitioner = Depends(current_user), db: Sess
     return _summary(p, basis)
 
 
+@app.get("/api/events", tags=["API"])
+def api_events(user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    """Event notifications received (identifiers only; open the record for detail)."""
+    rows = db.scalars(select(m.EventInbox).order_by(m.EventInbox.received_at.desc()).limit(100))
+    return [{"event_id": e.event_id, "type": e.event_type, "nhs_number": e.nhs_number, "status": e.status,
+             "action_taken": e.action_taken, "received_at": e.received_at.isoformat()} for e in rows]
+
+
 @app.get("/fhir/Patient/{pid}/$everything", tags=["FHIR"])
 def fhir_everything(pid: int, request: Request, user: m.Practitioner = Depends(current_user),
                     db: Session = Depends(get_db)):
@@ -715,4 +794,27 @@ def fhir_everything(pid: int, request: Request, user: m.Practitioner = Depends(c
     basis = require_access(db, user, p)
     audit(db, user, "FHIR export", p, basis)
     db.commit()
-    return JSONResponse(patient_bundle(p, str(request.base_url)), media_type="application/fhir+json")
+    # Served as a named download: browsers do not display application/fhir+json, so the
+    # readable view is /patients/{pid}/fhir and this endpoint is for systems and downloads.
+    return JSONResponse(patient_bundle(p, str(request.base_url)), media_type="application/fhir+json",
+                        headers={"Content-Disposition": f'attachment; filename="patient-{p.id}-bundle.json"'})
+
+
+@app.get("/patients/{pid}/fhir", response_class=HTMLResponse)
+def fhir_view(pid: int, request: Request, user: m.Practitioner = Depends(current_user),
+              db: Session = Depends(get_db)):
+    """Readable view of the same FHIR bundle, for people rather than systems."""
+    import json
+    from collections import Counter
+    from .fhir import describe
+    p = get_patient_or_404(db, pid)
+    basis = require_access(db, user, p)
+    audit(db, user, "FHIR export viewed", p, basis)
+    db.commit()
+    bundle = patient_bundle(p, str(request.base_url))
+    rows = [{"type": e["resource"]["resourceType"], "id": e["resource"]["id"],
+             "profile": (e["resource"].get("meta", {}).get("profile") or [""])[0].rsplit("/", 1)[-1],
+             "summary": describe(e["resource"])} for e in bundle["entry"]]
+    counts = Counter(r["type"] for r in rows)
+    return render(request, "fhir.html", user, active="patients", p=p, rows=rows, counts=counts,
+                  pretty=json.dumps(bundle, indent=2, ensure_ascii=False))

@@ -23,6 +23,7 @@
     <a href="/referrals" class="{{ 'on' if active == 'referrals' }}">Referrals</a>
     <a href="/tasks" class="{{ 'on' if active == 'tasks' }}">Tasks</a>
     <a href="/mdt" class="{{ 'on' if active == 'mdt' }}">MDT</a>
+    {% if events_enabled() %}<a href="/events" class="{{ 'on' if active == 'events' }}">Events</a>{% endif %}
     <a href="/teams" class="{{ 'on' if active == 'teams' }}">Teams</a>
     <a href="/audit" class="{{ 'on' if active == 'audit' }}">Audit</a>
   </nav>

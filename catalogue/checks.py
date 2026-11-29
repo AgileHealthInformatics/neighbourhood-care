@@ -71,6 +71,12 @@ _POSTCODE = re.compile(r"^[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}$")
 _ICD10 = re.compile(r"^[A-Z][0-9]{2}(\.[0-9A-Z]{1,4})?$")
 
 
+def _known(system: str, code: str) -> bool:
+    """Ask the terminology service whether the code exists in the code system."""
+    from terminology import client as terminology
+    return terminology.validate_code(system, str(code))["result"]
+
+
 def conforms(vd, value) -> bool:
     if value is None or value == "":
         return True  # completeness is measured separately
@@ -81,11 +87,11 @@ def conforms(vd, value) -> bool:
     if chk == "nhs":
         return nhs_ok(value)
     if chk == "sctid":
-        return sctid_ok(value)
+        return sctid_ok(value) and _known(vd.code_system, value)
     if chk == "loinc":
-        return loinc_ok(value)
+        return loinc_ok(value) and _known(vd.code_system, value)
     if chk == "icd10":
-        return bool(_ICD10.match(str(value)))
+        return bool(_ICD10.match(str(value))) and _known(vd.code_system, value)
     if chk == "postcode":
         return bool(_POSTCODE.match(str(value)))
     if chk == "date":
@@ -234,6 +240,20 @@ def _ncc_session() -> tuple[Session, str, Any]:
     return s, "Synthetic population (in-memory, not the live database)", engine
 
 
+def _events_default() -> list[dict]:
+    url = os.getenv("EVENTS_BASE_URL", "").rstrip("/")
+    if not url:
+        return []
+    import httpx
+    try:
+        return httpx.get(f"{url}/events", params={"limit": 500}, timeout=5.0).json()
+    except Exception:
+        return []
+
+
+EVENTS_SOURCE = _events_default  # replaced in tests
+
+
 def _spr_records() -> dict:
     from spr.data import SRC, build_store
     from spr.main import annotate_condition
@@ -268,6 +288,7 @@ def run() -> Report:
         for rec in spr.values():
             for items in rec.values():
                 fhir_res["SPR"] += items
+        events = EVENTS_SOURCE()
 
         # Schema coverage
         model_cols = {(t.name, c.name) for t in Base.metadata.sorted_tables for c in t.columns}
@@ -326,6 +347,30 @@ def run() -> Report:
                     r.nonconforming, r.examples = len(bad), sorted({str(v) for v in bad})[:6]
                     if r.population and not r.populated:
                         r.note = "Path never populated."
+                elif b.impl == "TERM":
+                    from terminology import client as terminology
+                    kind, _, rid = b.path.partition("/")
+                    res = terminology.read(kind, rid)
+                    r.exists = res is not None
+                    if res:
+                        size = (res.get("count") if kind == "CodeSystem" else
+                                terminology.expand_total(res["url"]) if kind == "ValueSet" else
+                                sum(len(g["element"]) for g in res.get("group", [])))
+                        r.population = r.populated = size or 0
+                        r.note = f"{res.get('title', rid)}: {size} {'codes' if kind != 'ConceptMap' else 'source codes mapped'}."
+                elif b.impl == "EVENTS":
+                    r.exists = True
+                    r.population = len(events)
+                    vals_all = []
+                    for evt in events:
+                        vals = resolve(evt, b.path)
+                        if vals:
+                            r.populated += 1
+                        vals_all += [v for v in vals if not isinstance(v, (dict, list))]
+                    bad = [v for v in vals_all if check_vd and not conforms(check_vd, v)]
+                    r.nonconforming, r.examples = len(bad), sorted({str(v) for v in bad})[:6]
+                    if not events:
+                        r.note = "No events published yet, or the event service is not configured."
                 else:
                     r.note = "Not machine-checked (derivation or request header)."
                 results.append(r)
@@ -349,7 +394,7 @@ def run() -> Report:
             "value_domains": len(C.VALUE_DOMAINS), "value_maps": len(C.VALUE_MAPS),
             "contexts": len(C.DECISION_CONTEXTS), "bindings": len(results),
             "patients": len(patients), "spr_records": len(spr),
-            "fhir_resources": {k: len(v) for k, v in fhir_res.items()},
+            "fhir_resources": {k: len(v) for k, v in fhir_res.items()}, "events": len(events),
         }
         return Report(datetime.now().replace(microsecond=0), source, results, schema, reqs, issues, counts)
     finally:
@@ -470,6 +515,23 @@ def _m_loinc(c):
     return (*_pct(_spr_items(c, "Observation"), lambda x: loinc_ok(x["code"]["coding"][0]["code"])), "")
 
 
+def _inbox(c):
+    return list(c.session.scalars(select(c.m.EventInbox).where(c.m.EventInbox.patient_id.is_not(None))))
+
+
+def _m_events_actioned(c):
+    return (*_pct(_inbox(c), lambda e: e.status == "Actioned"), "Events about people with a neighbourhood record.")
+
+
+def _m_events_nhs(c):
+    return (*_pct(c.session.scalars(select(c.m.EventInbox)), lambda e: nhs_ok(e.nhs_number)), "All events received.")
+
+
+def _m_events_timely(c):
+    return (*_pct([e for e in _inbox(c) if e.occurred_at],
+                  lambda e: (e.received_at - e.occurred_at) <= timedelta(days=1)), "Received minus occurred.")
+
+
 MEASURES = {
     "efi_recorded": _m_efi, "local_sctid_valid": _m_sctid, "admissions_agree": _m_admissions,
     "review_date_present": _m_review, "what_matters_present": _m_what_matters, "agreed_published": _m_published,
@@ -477,6 +539,7 @@ MEASURES = {
     "nhs_valid": _m_nhs, "spr_national_code": _m_spr_national, "spr_duplicate_free": _m_spr_dupfree,
     "referral_reason_present": _m_referral_reason, "preferred_place_present": _m_ppd, "respect_structured": _m_respect,
     "medicines_coded": _m_meds, "units_coded": _m_units, "loinc_valid": _m_loinc,
+    "events_actioned": _m_events_actioned, "events_nhs_valid": _m_events_nhs, "events_timely": _m_events_timely,
 }
 _QUALITATIVE = {
     ("NHC-DC-01", "R4"): "Not met: the risk score uses NHC-DE-0015 (superseded) rather than NHC-DE-0016.",

@@ -127,3 +127,25 @@ def patient_bundle(p: m.Patient, base_url: str) -> dict:
         "timestamp": datetime.now().astimezone().isoformat(timespec="seconds"),
         "total": 1, "entry": entries,
     }
+
+
+def describe(resource: dict) -> str:
+    """One-line human summary of a resource for the in-app bundle viewer."""
+    rt = resource.get("resourceType")
+    if rt == "Patient":
+        name = resource.get("name", [{}])[0]
+        return f"{' '.join(name.get('given', []))} {name.get('family', '')}".strip()
+    if rt == "Condition":
+        coding = resource.get("code", {}).get("coding", [{}])[0]
+        return f"{coding.get('display', '')} (SNOMED CT {coding.get('code', '')})"
+    if rt == "CareTeam":
+        return f"{len(resource.get('participant', []))} participants"
+    if rt == "CarePlan":
+        return f"{resource.get('title', 'Care plan')}, status {resource.get('status')}"
+    if rt == "Goal":
+        return f"{resource.get('description', {}).get('text', '')} ({resource.get('lifecycleStatus')})"
+    if rt == "ServiceRequest":
+        return f"Referral to {resource.get('performer', [{}])[0].get('display', '')} ({resource.get('status')})"
+    if rt == "Task":
+        return f"{resource.get('description', '')} ({resource.get('status')})"
+    return ""

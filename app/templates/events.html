@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Event notifications{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Event notifications</h1><p class="muted">Lightweight notifications from the event notification service: what happened, to whom, and where the detail is held. Each is turned into action for the person's lead professional. Clinical detail is not fetched with system credentials; it is seen when a practitioner opens the record through their own relationship.</p></div></div>
+<section class="card">
+  <h2>Subscription</h2>
+  {% if status.registered_at %}
+  <p>Subscribed at {{ status.registered_at|dt }} to {% for t in types %}<span class="pill-ev">{{ t|replace('-', ' ') }}</span> {% endfor %}for everyone registered with {{ status.subscriptions[0].criteria.registered_practice|join(' and ') if status.subscriptions else 'the neighbourhood practices' }}.</p>
+  <p class="small muted">Filtered by practice name because the practices have no ODS codes in this proof of concept (see the metadata catalogue, issue NHC-IS-03).</p>
+  {% elif status.error %}<p class="spr-warn">{{ status.error }}</p>
+  {% else %}<p class="muted">Subscribing…</p>{% endif %}
+</section>
+<section class="card flush">
+<table>
+  <thead><tr><th>Received</th><th>Event</th><th>Person</th><th>Occurred</th><th>Action taken</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for e in items %}
+  <tr>
+    <td class="small nowrap">{{ e.received_at|dt }}</td>
+    <td><span class="pill-ev">{{ e.event_type|replace('-', ' ') }}</span><div class="small muted">{{ e.source.split('/')[-1] }}</div></td>
+    <td>{% if e.patient and basis[e.id] %}<a href="/patients/{{ e.patient_id }}">{{ e.patient.full_name }}</a>{% elif e.patient %}<span class="restricted">Restricted record</span>{% endif %}<div class="mono small muted">{{ e.nhs_number|nhs }}</div></td>
+    <td class="small">{{ e.occurred_at|dt }}</td>
+    <td class="small">{{ e.action_taken }}</td>
+    <td><span class="status {{ 'completed' if e.status == 'Actioned' else 'declined' }}">{{ e.status }}</span></td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">No events yet. Simulate a hospital admission from the SPR console.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</section>
+{% endblock %}

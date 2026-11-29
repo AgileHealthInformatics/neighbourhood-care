@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Hierarchy{% endblock %}
+{% macro node(code) -%}<li><a href="/?code={{ code }}">{{ T.SNOMED_CONCEPTS[code][0] }}</a> <span class="mono small muted">{{ code }}</span>{% if E.classify(code) != 'Other' %} <span class="pill">{{ E.classify(code) }}</span>{% endif %}
+{% if children.get(code) %}<ul class="tree">{% for c in children[code] %}{{ node(c) }}{% endfor %}</ul>{% endif %}</li>{%- endmacro %}
+{% block content %}
+<h1>SNOMED CT subset: simplified hierarchy</h1>
+<p class="muted">Single-parent "is a" hierarchy used for subsumption and value set expansion. Priority condition groups are shown against the concepts they include.</p>
+<section class="card"><ul class="tree" style="border:0;padding-left:0">{% for c in children['ROOT'] %}{{ node(c) }}{% endfor %}</ul></section>
+{% endblock %}

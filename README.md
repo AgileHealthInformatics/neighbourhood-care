@@ -1,6 +1,15 @@
 # Neighbourhood Care Coordinator
 
-A proof of concept application for integrated neighbourhood teams (INTs) to manage people in a community setting across multiple care teams. It is built around the priority cohorts and care planning ambition in the Neighbourhood Health Framework (DHSC and NHS England, March 2026), and is packaged as a four-container Docker application: the neighbourhood web application, PostgreSQL, a simulated Single Patient Record (SPR) that the application interoperates with over FHIR, and a separate metadata catalogue that describes the data both systems hold.
+A proof of concept application for integrated neighbourhood teams (INTs) to manage people in a community setting across multiple care teams. It is built around the priority cohorts and care planning ambition in the Neighbourhood Health Framework (DHSC and NHS England, March 2026), and is packaged as a Docker application of six services:
+
+| Service | Port | What it is |
+| --- | --- | --- |
+| Neighbourhood Care Coordinator | 8000 | The integrated neighbourhood team's working application |
+| Simulated Single Patient Record | 8100 | Federated record with central stores, tiered access, a FHIR API and a patient view |
+| Metadata catalogue | 8200 | ISO/IEC 11179-style registry describing the data in every service, checked against them |
+| Terminology service | 8300 | FHIR terminology API: SNOMED CT subset, ICD-10, LOINC, local codes, value sets and concept maps |
+| Event notification service | 8400 | Publish and subscribe for hospital admissions, discharges and patient contributions |
+| PostgreSQL | internal | The neighbourhood application's database |
 
 **Every person, organisation, address and record in this application is synthetic. It is not for clinical use.**
 
@@ -15,26 +24,41 @@ cp .env.example .env        # optional: change the port or database password
 docker compose up --build
 ```
 
-Open http://localhost:8000 and choose a practitioner to act as. The simulated SPR console is at http://localhost:8100 and its simulated patient view at http://localhost:8100/patient-view. The metadata catalogue is at http://localhost:8200. The database is created and seeded with a fictional neighbourhood on first start. To reset to fresh synthetic data:
+Open http://localhost:8000 and choose a practitioner to act as. The other services are on the ports in the table above; each links to the catalogue. The database is created and seeded with a fictional neighbourhood on first start. To reset to fresh synthetic data:
 
 ```bash
 docker compose down -v && docker compose up --build
 ```
 
-An existing database volume from an earlier version is upgraded automatically on start-up, so a reset is only needed if you want fresh synthetic data.
+An existing database volume from an earlier version is upgraded automatically on start-up, so a reset is only needed if you want fresh synthetic data. The SPR and the event service keep what they receive (care plans, patients' contributions, hospital events, subscriptions) on their own named volumes, so a restart loses nothing.
 
-API documentation (OpenAPI) is at http://localhost:8000/docs.
+To check the running stack end to end, run the smoke test from another terminal (it uses only the Python standard library):
+
+```bash
+python scripts/smoke_test.py
+```
+
+It checks that every service is healthy, then records a hospital admission in the SPR and confirms the event reaches the neighbourhood application and is turned into action.
+
+API documentation (OpenAPI) is at http://localhost:8000/docs, and at `/docs` on each of the other services.
+
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request. The first job runs the test suite. The second builds the Docker images, starts all six services with `docker compose up --wait`, runs `scripts/smoke_test.py` against them, and prints the logs if anything fails.
 
 ### Without Docker
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-PORT=8100 uvicorn spr.main:app --port 8100 &                          # simulated SPR
+pytest                                                                 # 58 tests, no services needed
+PORT=8300 uvicorn terminology.main:app --port 8300 &                   # terminology service
+PORT=8100 uvicorn spr.main:app --port 8100 &                           # simulated SPR
 SPR_BASE_URL=http://127.0.0.1:8100 uvicorn app.main:app --reload       # uses SQLite: neighbourhood_care.db
 uvicorn catalogue.main:app --port 8200 &                               # metadata catalogue (synthetic data unless DATABASE_URL is set)
-pytest                                                                 # 49 tests
 ```
+
+The services find each other through environment variables (`TERMINOLOGY_BASE_URL`, `EVENTS_BASE_URL`, `SPR_BASE_URL`). Without them, terminology operations run in-process and no events are published, so each service also works on its own.
 
 ## What it demonstrates
 
@@ -92,9 +116,9 @@ The `catalogue` service is a registry in the ISO/IEC 11179 tradition, influenced
 
 **Registration as governance.** Every item has a steward, a registration status (Candidate, Recorded, Qualified, Standard, Superseded, Retired), a version and a history, and sits in a layer: national core (referenced national standards and SPR content), regional (the shared care record's local codes) or neighbourhood extension (local operationalisations such as the risk tier, each linked to the national concept it refines). The eFI category is registered as superseded by eFI2, and the catalogue reports that the neighbourhood application still depends on it.
 
-**Value maps with explicit equivalence.** Seven maps record how values translate between domains, including the illustrative ICD-10 to SNOMED CT map the SPR applies and the local-to-FHIR maps the neighbourhood application uses. Each row states whether the correspondence is equivalent, wider, narrower or approximate, so that, for example, the collapse of "Pending" and "Accepted" referrals into FHIR "active" is visible.
+**Value maps with explicit equivalence.** Eight maps record how values translate between domains, including the illustrative ICD-10 and local hospital code maps to SNOMED CT held in the terminology service and the local-to-FHIR maps the neighbourhood application uses. Each row states whether the correspondence is equivalent, wider, narrower or approximate, so that, for example, the collapse of "Pending" and "Accepted" referrals into FHIR "active" is visible.
 
-**Linked to decisions, not datasets.** Eight decision contexts (caseload risk stratification, care plan coverage against the 95% ambition, MDT case review, record access, reconciliation of hospital diagnoses, referral triage, end of life co-ordination, medicines and results review) name the data elements each decision relies on and what "good enough" means for it. The catalogue measures each requirement against the data.
+**Linked to decisions, not datasets.** Nine decision contexts (caseload risk stratification, care plan coverage against the 95% ambition, MDT case review, record access, reconciliation of hospital diagnoses, referral triage, end of life co-ordination, medicines and results review, and responding to hospital admission and discharge) name the data elements each decision relies on and what "good enough" means for it. The catalogue measures each requirement against the data.
 
 **Conformance checked against the live systems.** On start-up and on demand the catalogue tests every binding: schema coverage of the neighbourhood database (including drift between the application model and the database), completeness, and conformance to the value domain, using NHS number Modulus 11, SNOMED CT Verhoeff and LOINC Mod 10 check digits, ICD-10, postcode and date formats, and permissible values. It runs the same checks over the FHIR the neighbourhood application exports, the care plans it publishes, and the SPR's summaries. In Docker it reads the live neighbourhood database, so publishing care plans or adding a patient changes its results. Its first run found a genuine error in this proof of concept: goals not yet started were exported with a goal-achievement code that is not in the FHIR value set. That has been fixed.
 
@@ -113,6 +137,45 @@ The `catalogue` service is a registry in the ISO/IEC 11179 tradition, influenced
 | `/conformance`, `/issues` | Engine results and the issues register; re-run on demand |
 | `/exports`, `/api/...` | JSON, CSV and Sparx EA exports; JSON API |
 
+## Terminology service
+
+Shared meaning, provided once as a service rather than copied into each application. In England the equivalent national service is the NHS England Terminology Server; this one serves an illustrative subset with a simplified hierarchy and is not a SNOMED CT release.
+
+It implements the FHIR terminology operations the other services need: `$lookup`, `$validate-code`, `$subsumes`, `$expand` and `$translate`. It holds 32 SNOMED CT concepts in a single-parent hierarchy, eight ICD-10 codes, three LOINC codes and Riverside General's three local diagnosis codes.
+
+Five intensional value sets define the framework's priority condition groups by the SNOMED CT hierarchy (CVD is everything under "disorder of cardiovascular system"; mental health excludes dementia, which is its own group), so a new descendant concept joins its group without anyone editing a list. Two concept maps translate ICD-10 and the hospital's local codes to SNOMED CT, stating equivalence in the FHIR R4 convention; one local code maps to "Frailty", the other two are explicitly unmatched.
+
+What uses it:
+
+* the **SPR** translates hospital codes through the concept maps and detects probable duplicates with `$subsumes`, instead of a hard-coded table;
+* the **neighbourhood application** places a reconciled diagnosis in its condition group by value set membership;
+* the **metadata catalogue** checks that every SNOMED CT, ICD-10 and LOINC value exists, and records the terminology resources as implementations.
+
+Mapping the local "frailty syndrome" code lifted the share of SPR conditions carrying a national code from 94.1% to 96.3%, which moved one decision context in the catalogue from unmet to met.
+
+![Terminology service lookup](docs/screenshots/term_lookup.png)
+
+## Event notification service
+
+Tells the neighbourhood team that something has happened, so nobody has to look. It follows the pattern of the national Multicast Notification Service, which replaces the National Events Management Service:
+
+* publishers send events in a constrained **CloudEvents 1.0** envelope;
+* a **filtering object** travels with each event, is used only to match subscriptions, and is removed before delivery;
+* a subscriber can subscribe to an event type only once the **publisher has approved** it;
+* notifications are **lightweight**: what happened, to whom, and where the detail is.
+
+Delivery here is by HTTPS webhook with three attempts and a delivery log, standing in for the queue and mailbox channels a national service uses.
+
+Three event types are published by the SPR: `hospital-admission` and `hospital-discharge` (from the shared care record) and `care-plan-patient-contribution` (when a person adds to their plan). The neighbourhood application subscribes at start-up for everyone registered with its practices. When an event arrives it:
+
+* creates a task for the person's lead professional;
+* for an admission, updates the admission count from the source (removing the drift the catalogue used to report) and lists the person for the next MDT;
+* records what it did on its **Events** page and in the audit trail.
+
+It deliberately does not fetch clinical detail with system credentials. Practitioners see the admission in the SPR panel when they open the record through their own legitimate relationship.
+
+![Event notifications in the neighbourhood application](docs/screenshots/app_events.png)
+
 ## Suggested walkthrough
 
 1. Sign in as **Jo Pennington** (Neighbourhood care co-ordinator, SPoA). Review the overview: care plan coverage against the ambition, cohorts, risk tiers and workload across teams.
@@ -121,13 +184,13 @@ The `catalogue` service is a registry in the ISO/IEC 11179 tradition, influenced
 4. **Switch user** to **Karen Whitlock** (social worker). The referral is in her team's worklist. Accept it and see Adult Social Care added to the person's care team.
 5. Open the next **MDT**, record an outcome for a listed person and create an action. It appears in the owning team's task list.
 6. Switch to **Dee Harper** (social prescribing link worker). Some records are now restricted. Use emergency access on one, then open **Audit** and filter to break-glass events.
-7. On any record, follow **FHIR bundle** to see the interoperable representation.
+7. On any record, click **View as FHIR** in the row of rounded links under the "Access basis" line (Summary, SPR, Care team and so on); it sits at the right-hand end, next to **Record audit**. It shows the same record as a FHIR R4 Bundle shaped towards UK Core: a table of the resources it contains, then the raw JSON. **Download JSON** saves the bundle as a file, which is what another system would receive from `/fhir/Patient/{id}/$everything`.
 
 To demonstrate the SPR integration:
 
 8. As **Jo Pennington**, press **Publish agreed plans to SPR** on the overview, then open the SPR console at http://localhost:8100 to see the contributions and access log.
 9. Open a record with a recent hospital admission. In the **From the Single Patient Record** panel, note the source badges, a possible duplicate coded in ICD-10, a local hospital code that cannot be interpreted, and a diagnosis listed under "In the SPR but not in the neighbourhood record". Add it, and watch the risk score change.
-10. Follow **Open the person's view** from the care plan, add to "what matters to me" as the patient, then return to the record and adopt it into the plan.
+10. Press **Open the person's view** near the top of the **From the Single Patient Record** panel (it opens the SPR's patient view in a new tab). As the patient, type something under "Tell your care team what matters to you now" and press **Share with my care team**. Return to the record's tab and refresh it: the contribution appears at the top of the care plan with **Adopt into the plan**. If the person has no plan yet, adopting starts one.
 11. Switch to **Dee Harper** (social prescribing) and open a record: the SPR panel now shows only what the support tier permits, and says what was withheld.
 
 To explore the metadata catalogue (http://localhost:8200, also linked from the footer of the app and the SPR console):
@@ -138,15 +201,26 @@ To explore the metadata catalogue (http://localhost:8200, also linked from the f
 15. Open **Decision contexts**, then **Reconciliation of hospital diagnoses**: the SPR's local hospital codes and probable duplicates make the data unfit for that decision, measured.
 16. Publish care plans in the app, then **Re-run checks** on the Conformance page and watch the care plan coverage context change.
 
+To see the terminology and event services at work:
+
+17. On the terminology service (http://localhost:8300), look up `59621000` (essential hypertension): its ancestors, and its priority group, CVD. Open the **SNOMED CT hierarchy** and the ICD-10 concept map.
+18. On the SPR console, use **Simulate a hospital event** to admit someone on the caseload. Open the event service (http://localhost:8400) to see the event, its delivery, and the filtering object that was removed before delivery.
+19. In the app, open **Events**: the admission has become a task for the lead professional and an MDT listing. Open the person's record to see the admission in the SPR panel. Discharge them from the SPR console and watch the follow-up task arrive.
+20. In the person's own view on the SPR, add to "what matters to me". A review task appears for their lead professional.
+21. In the catalogue, re-run checks and open **Responding to hospital admission and discharge** to see the new decision context measured from the live events.
+
 ## Architecture
 
 ```
-browser ──HTTP──> app (FastAPI, Jinja2 UI, JSON API, FHIR export) ──FHIR R4──> spr (simulated SPR)
-                    │ SQLAlchemy 2.0                                              ├─ federated: GP record, shared care record
-                    ▼                                                            ├─ central: pathology, vaccinations
-                  db (PostgreSQL 16, named volume)                               └─ care plans, access log, patient view
-browser ──HTTP──> spr /patient-view (the person's own view and contributions)
-browser ──HTTP──> catalogue (metadata registry) ──reads──> db, plus the SPR content and the app's FHIR output for its checks
+app (neighbourhood) ──FHIR R4──► spr (simulated SPR) ──CloudEvents──► events (publish and subscribe)
+   │      ▲                                                               │
+   │      └──────────── webhook delivery (filtering removed) ────────────┘
+   │
+   ├── SQLAlchemy ──► db (PostgreSQL)
+   └── value set membership ──► terminology (FHIR terminology API) ◄── $translate, $subsumes ── spr
+
+catalogue (metadata registry): reads db, the events log, the SPR's base content and the app's FHIR output,
+and validates codes against terminology
 ```
 
 | Path | Purpose |
@@ -157,6 +231,11 @@ browser ──HTTP──> catalogue (metadata registry) ──reads──> db, p
 | `app/fhir.py` | Projection of the internal model to FHIR R4 (UK Core shaped) |
 | `app/spr_client.py` | SPR client: relationship and tier headers, summary parsing, reconciliation, care plan publication |
 | `spr/` | Simulated SPR: data enrichment and concept map (`data.py`), FHIR API, console and patient view (`main.py`) |
+| `terminology/` | Terminology service: content (`content.py`), FHIR operations (`engine.py`), API and browser (`main.py`), client used by the other services (`client.py`) |
+| `events/` | Event notification service: subscriptions, approvals, publishing, webhook delivery and console (`main.py`) |
+| `spr/store.py`, `spr/publisher.py` | SPR persistence and event publishing |
+| `app/events_client.py` | The app's event subscription; the inbox itself is in `app/main.py` |
+| `scripts/smoke_test.py` | End-to-end check of the running stack, also run in CI |
 | `catalogue/` | Metadata catalogue: metamodel (`model.py`), registered content (`content.py`), conformance engine (`checks.py`), web UI and exports (`main.py`) |
 | `app/seed.py` | Synthetic neighbourhood, ten teams, 44 people, plans, referrals, tasks, contacts and MDTs |
 | `tests/` | End-to-end tests including access control, break-glass, referral flow and FHIR output |
@@ -173,11 +252,14 @@ This is a demonstration of the concepts, not a candidate system. In particular:
 * The FHIR output declares UK Core profiles but has not been validated against the implementation guide.
 * Consent is a single flag. Real consent, objection and legal basis for sharing (including direct care under the common law duty of confidentiality and UK GDPR) are more nuanced and need Caldicott Guardian and DPO input.
 * The risk score is illustrative and uncalibrated, and uses the original eFI categories; eFI2 is replacing eFI in GP systems.
+* The terminology service holds an illustrative subset of SNOMED CT with a simplified single-parent hierarchy; the real terminology is polyhierarchical and licensed. Its ICD-10 and local concept maps are illustrative, not published national maps.
+* The event service delivers by webhook with a shared token, not by the queue or mailbox channels and signed identities a national service would use; publisher approval is configuration, not a workflow.
 * The metadata catalogue's content is authored in code rather than through a registration workflow with review and approval; its SPR checks use the SPR's base synthetic content rather than querying the running SPR; and references to national standards are by name, not by live link to the NHS Data Model and Dictionary or a terminology server.
-* The simulated SPR holds its data in memory (contributed care plans reset when it restarts), takes identity and relationship from request headers rather than signed tokens, uses an illustrative concept map rather than the published ICD-10 to SNOMED CT map, and is not a model of the national SPR's actual architecture, data scope or governance.
+* The simulated SPR regenerates its synthetic base record on start-up (only what it receives, such as care plans and hospital events, is persisted), takes identity and relationship from request headers rather than signed tokens, uses an illustrative concept map rather than the published ICD-10 to SNOMED CT map, and is not a model of the national SPR's actual architecture, data scope or governance.
 * No clinical safety case (DCB0129/DCB0160), DSPT, accessibility audit or penetration test has been undertaken.
 
 ## Licence and data
 
+The code is open source under the [MIT Licence](LICENSE). You may use, copy, adapt and redistribute it, including commercially, provided the copyright notice and licence text are kept. It is provided without warranty and is not for clinical use.
+
 Synthetic data only. Telephone numbers use the Ofcom range reserved for drama (01632). Postcodes use a fictional RV area.
-The code is open source under the MIT Licence. You may use, copy, adapt and redistribute it, including commercially, provided the copyright notice and licence text are kept. It is provided without warranty and is not for clinical use.

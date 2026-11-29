@@ -17,14 +17,14 @@ def test_runtime_imports_are_in_requirements():
     required = {line.split(">")[0].split("[")[0].split("=")[0].strip().lower()
                 for line in (ROOT / "requirements.txt").read_text().splitlines() if line.strip() and not line.startswith("#")}
     missing = set()
-    for pkg in ("app", "spr"):
+    for pkg in ("app", "spr", "catalogue", "terminology", "events"):
         for path in (ROOT / pkg).rglob("*.py"):
             for node in ast.walk(ast.parse(path.read_text())):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
                         [node.module] if isinstance(node, ast.ImportFrom) and node.module and node.level == 0 else []
                 for name in names:
                     top = name.split(".")[0]
-                    if top in sys.stdlib_module_names or top in ("app", "spr"):
+                    if top in sys.stdlib_module_names or top in ("app", "spr", "catalogue", "terminology", "events"):
                         continue
                     if IMPORT_TO_PACKAGE.get(top, top) not in required:
                         missing.add(f"{top} (imported in {path.relative_to(ROOT)})")

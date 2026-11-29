@@ -12,8 +12,11 @@ RUN pip install -r requirements.txt
 COPY app ./app
 COPY spr ./spr
 COPY catalogue ./catalogue
+COPY terminology ./terminology
+COPY events ./events
 
-RUN useradd --create-home --uid 10001 appuser && chown -R appuser /srv
+# /data is where the SPR and the event service keep what they receive (mounted as named volumes).
+RUN useradd --create-home --uid 10001 appuser && mkdir -p /data && chown -R appuser /srv /data
 USER appuser
 
 EXPOSE 8000

@@ -1,13 +1,32 @@
 {% extends "base.html" %}
 {% block title %}Console{% endblock %}
 {% block content %}
+{% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
 <h1>SPR console</h1>
 <p class="muted">What the simulated SPR holds, where each item comes from, the semantic issues it detects when federating sources, and who has accessed it.</p>
 <section class="kpis">
   <div class="kpi"><b>{{ patients }}</b><span>People with an SPR record</span></div>
   <div class="kpi"><b>{{ careplans|length }}</b><span>Personalised care plans contributed</span></div>
   <div class="kpi"><b>{{ flags.get('possible-duplicate', 0) }}</b><span>Conditions flagged as possible duplicates across sources</span></div>
-  <div class="kpi"><b>{{ flags.get('unmapped-local-code', 0) }}</b><span>Local hospital codes with no national meaning</span></div>
+  <div class="kpi"><b>{{ flags.get('unmapped-local-code', 0) }}</b><span>Local hospital codes with no national meaning ({{ flags.get('mapped-from-local-code', 0) }} more mapped by the terminology service)</span></div>
+</section>
+<p class="small muted">Contributed data {{ 'persisted to disk and kept across restarts' if persistent else 'held in memory only (set SPR_DATA_DIR to persist)' }} ·
+  terminology {{ 'from the terminology service over FHIR' if terminology_remote else 'computed in-process (TERMINOLOGY_BASE_URL not set)' }} ·
+  events {{ 'published to the event notification service' if events_on else 'not published (EVENTS_BASE_URL not set)' }}.</p>
+<section class="card">
+  <h2>Simulate a hospital event</h2>
+  <p class="small muted">Stands in for Riverside General recording an admission or discharge in the shared care record. The SPR records the encounter and publishes a lightweight event: what happened, to whom, and where the detail is. Subscribers decide what to do with it.</p>
+  <form method="post" action="/console/hospital-event" style="display:grid;grid-template-columns:2fr 1fr 2fr auto;gap:.6rem;align-items:end">
+    <label class="small"><strong>Person</strong><select name="nhs" style="width:100%;font:inherit;padding:.45rem;border:2px solid #b9bdd8;border-radius:6px">{% for nhs, p in people %}<option value="{{ nhs }}">{{ p.name[0].family|upper }}, {{ p.name[0].given[0] }} · {{ nhs }}{{ ' · in hospital' if nhs in in_progress }}</option>{% endfor %}</select></label>
+    <label class="small"><strong>Event</strong><select name="event" style="width:100%;font:inherit;padding:.45rem;border:2px solid #b9bdd8;border-radius:6px"><option value="admission">Admission</option><option value="discharge">Discharge</option></select></label>
+    <label class="small"><strong>Reason (admissions)</strong><input name="reason" placeholder="for example Fall at home with hip pain"></label>
+    <button class="btn">Record and publish</button>
+  </form>
+  {% if live %}
+  <table style="margin-top:1rem"><thead><tr><th>Recorded</th><th>NHS number</th><th>Reason</th><th>Admitted</th><th>Discharged</th><th>Status</th></tr></thead><tbody>
+  {% for nhs, e in live %}<tr><td class="small">{{ e.meta.lastUpdated.replace('T', ' ') }}</td><td class="mono small">{{ nhs }}</td><td>{{ e.reasonCode[0].text }}</td><td>{{ e.period.start }}</td><td>{{ e.period.end or '' }}</td><td><span class="tag {{ 'warn' if e.status == 'in-progress' else 'ok' }}">{{ e.status }}</span></td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
 </section>
 <div class="grid">
   <section class="card">

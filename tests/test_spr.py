@@ -42,6 +42,7 @@ def test_record_shows_spr_panel_and_spr_audits_relationship(client):
     pid, nhs = visible_patient("RMG")
     page = c.get(f"/patients/{pid}").text
     assert "From the Single Patient Record" in page and "access tier <strong>clinical</strong>" in page
+    assert f"/patient-view/{nhs}" in page and "Open the person's view" in page
     entry = next(e for e in AUDIT if e["nhs"] == nhs and e["action"] == "Patient summary retrieved")
     assert "Registered GP practice" in entry["detail"] or "basis" in entry["detail"]
 
@@ -115,3 +116,4 @@ def test_unknown_to_spr_degrades_gracefully(client):
                                   "date_of_birth": "1950-02-02", "sex": "Male", "registered_practice_id": practice_id,
                                   "consent_to_share": "on"})
     assert r.status_code == 200 and "No SPR record found" in r.text
+    assert "/patient-view/9990000026" not in r.text  # no link to a view the SPR cannot show
