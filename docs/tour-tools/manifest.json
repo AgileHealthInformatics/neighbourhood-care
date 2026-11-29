@@ -1,0 +1,561 @@
+{
+ "nhs": "9990812365",
+ "pid": 4,
+ "shots": {
+  "login": [
+   {
+    "x": 27.4,
+    "y": 80.7,
+    "label": "Choose who to act as"
+   },
+   {
+    "x": 76.2,
+    "y": 47.4,
+    "label": "Each practitioner belongs to a team"
+   }
+  ],
+  "dashboard": [
+   {
+    "x": 39.6,
+    "y": 29.6,
+    "label": "Care plan coverage for people with complex needs"
+   },
+   {
+    "x": 2.1,
+    "y": 54.0,
+    "label": "Your team's worklist"
+   },
+   {
+    "x": 51.0,
+    "y": 54.0,
+    "label": "Next MDT and its case list"
+   },
+   {
+    "x": 32.5,
+    "y": 7.4,
+    "label": "Main navigation"
+   }
+  ],
+  "dashboard_lower": [
+   {
+    "x": 2.1,
+    "y": 12.1,
+    "label": "Framework priority cohorts"
+   },
+   {
+    "x": 51.0,
+    "y": 12.1,
+    "label": "Risk tiers"
+   },
+   {
+    "x": 2.1,
+    "y": 47.9,
+    "label": "Workload by team"
+   }
+  ],
+  "patients": [
+   {
+    "x": 98.6,
+    "y": 29.6,
+    "label": "Filter by cohort, risk tier, team or your own caseload"
+   },
+   {
+    "x": 98.6,
+    "y": 50.6,
+    "label": "Highest risk first"
+   },
+   {
+    "x": 75.4,
+    "y": 44.1,
+    "label": "Care plan status at a glance"
+   }
+  ],
+  "record_top": [
+   {
+    "x": 1.4,
+    "y": 44.2,
+    "label": "Why you can see this record, and that the view is audited"
+   },
+   {
+    "x": 98.6,
+    "y": 50.7,
+    "label": "Jump to each section"
+   },
+   {
+    "x": 51.0,
+    "y": 59.3,
+    "label": "Every factor in the risk score is shown"
+   },
+   {
+    "x": 2.1,
+    "y": 59.3,
+    "label": "Cohorts and condition groups"
+   }
+  ],
+  "record_team": [
+   {
+    "x": 2.1,
+    "y": 14.3,
+    "label": "Teams involved, with their roles"
+   },
+   {
+    "x": 42.0,
+    "y": 29.2,
+    "label": "Named lead professional"
+   },
+   {
+    "x": 3.3,
+    "y": 53.8,
+    "label": "Add a team directly, for example after an MDT"
+   }
+  ],
+  "record_plan": [
+   {
+    "x": 2.1,
+    "y": 28.3,
+    "label": "Opens with what matters to the person, in their words"
+   },
+   {
+    "x": 2.1,
+    "y": 50.8,
+    "label": "Goals, each owned by a named team"
+   },
+   {
+    "x": 2.9,
+    "y": 19.5,
+    "label": "Whether the plan is published to the SPR"
+   }
+  ],
+  "record_referrals": [
+   {
+    "x": 2.1,
+    "y": 14.4,
+    "label": "Referrals in and out for this person"
+   },
+   {
+    "x": 2.1,
+    "y": 34.7,
+    "label": "Choose the receiving team"
+   },
+   {
+    "x": 24.8,
+    "y": 34.7,
+    "label": "Urgency"
+   },
+   {
+    "x": 2.1,
+    "y": 43.6,
+    "label": "Reason, in plain words"
+   }
+  ],
+  "referrals": [
+   {
+    "x": 31.8,
+    "y": 40.2,
+    "label": "The referral arrives in the receiving team's worklist"
+   },
+   {
+    "x": 86.1,
+    "y": 41.3,
+    "label": "Only the receiving team can accept or decline"
+   }
+  ],
+  "referral_accepted": [
+   {
+    "x": 2.1,
+    "y": 51.8,
+    "label": "Accepting adds the team to the care team"
+   }
+  ],
+  "spr_support": [
+   {
+    "x": 2.4,
+    "y": 28.0,
+    "label": "The support tier is told what was withheld"
+   },
+   {
+    "x": 3.0,
+    "y": 14.5,
+    "label": "Tier and relationship asserted to the SPR"
+   }
+  ],
+  "tasks": [
+   {
+    "x": 8.3,
+    "y": 16.2,
+    "label": "Tasks across teams and individuals"
+   },
+   {
+    "x": 98.6,
+    "y": 40.8,
+    "label": "Each task links to its person and source"
+   }
+  ],
+  "mdt": [
+   {
+    "x": 26.5,
+    "y": 16.2,
+    "label": "The meeting, its date and status"
+   },
+   {
+    "x": 98.6,
+    "y": 29.6,
+    "label": "Each person on the case list, with risk and care team"
+   },
+   {
+    "x": 2.1,
+    "y": 56.7,
+    "label": "Record discussion and outcome"
+   },
+   {
+    "x": 2.1,
+    "y": 78.8,
+    "label": "An agreed action becomes a task"
+   }
+  ],
+  "patients_restricted": [
+   {
+    "x": 1.5,
+    "y": 35.1,
+    "label": "Restricted: no legitimate relationship and no consent"
+   },
+   {
+    "x": 10.7,
+    "y": 35.1,
+    "label": "Emergency access is still possible"
+   }
+  ],
+  "break_glass": [
+   {
+    "x": 2.1,
+    "y": 45.9,
+    "label": "A clinical reason is mandatory"
+   },
+   {
+    "x": 4.1,
+    "y": 56.9,
+    "label": "Access lasts four hours and is flagged"
+   }
+  ],
+  "audit": [
+   {
+    "x": 11.8,
+    "y": 16.2,
+    "label": "Every view, change and denial"
+   },
+   {
+    "x": 98.6,
+    "y": 41.5,
+    "label": "Break-glass is flagged"
+   }
+  ],
+  "fhir": [
+   {
+    "x": 2.1,
+    "y": 33.9,
+    "label": "Resources in the bundle"
+   },
+   {
+    "x": 22.9,
+    "y": 53.3,
+    "label": "Profile each resource declares"
+   },
+   {
+    "x": 86.6,
+    "y": 25.4,
+    "label": "What another system receives"
+   }
+  ],
+  "spr_panel": [
+   {
+    "x": 3.0,
+    "y": 14.5,
+    "label": "Access tier and the relationship asserted"
+   },
+   {
+    "x": 21.6,
+    "y": 39.0,
+    "label": "Every item shows its source"
+   },
+   {
+    "x": 2.4,
+    "y": 81.3,
+    "label": "Probable duplicate across coding schemes"
+   },
+   {
+    "x": 3.7,
+    "y": 31.2,
+    "label": "Diagnoses to reconcile into the neighbourhood record"
+   },
+   {
+    "x": 2.4,
+    "y": 18.6,
+    "label": "The person's own view of their record"
+   }
+  ],
+  "spr_console": [
+   {
+    "x": 3.8,
+    "y": 17.7,
+    "label": "Simulated SPR console"
+   },
+   {
+    "x": 5.4,
+    "y": 54.6,
+    "label": "Simulate an admission or discharge"
+   },
+   {
+    "x": 51.1,
+    "y": 80.7,
+    "label": "What each access tier may see"
+   }
+  ],
+  "patient_view": [
+   {
+    "x": 5.4,
+    "y": 30.4,
+    "label": "The plan as the person sees it"
+   },
+   {
+    "x": 5.4,
+    "y": 43.4,
+    "label": "The person adds what matters to them now"
+   }
+  ],
+  "patient_view_saved": [
+   {
+    "x": 5.4,
+    "y": 18.2,
+    "label": "Shared with the care team"
+   }
+  ],
+  "patient_voice": [
+   {
+    "x": 3.3,
+    "y": 23.3,
+    "label": "The person's own words arrive in the plan"
+   },
+   {
+    "x": 3.3,
+    "y": 32.1,
+    "label": "Adopt, and the plan is republished"
+   }
+  ],
+  "term_lookup": [
+   {
+    "x": 22.5,
+    "y": 49.9,
+    "label": "Concept and its display"
+   },
+   {
+    "x": 6.1,
+    "y": 54.6,
+    "label": "Ancestors in the hierarchy"
+   },
+   {
+    "x": 22.5,
+    "y": 63.6,
+    "label": "Priority group by value set membership"
+   }
+  ],
+  "term_hierarchy": [
+   {
+    "x": 3.8,
+    "y": 17.9,
+    "label": "Illustrative SNOMED CT subset, single parent"
+   }
+  ],
+  "term_map": [
+   {
+    "x": 6.1,
+    "y": 45.3,
+    "label": "Local frailty code mapped to SNOMED CT"
+   },
+   {
+    "x": 47.6,
+    "y": 49.9,
+    "label": "Explicitly unmatched codes"
+   }
+  ],
+  "term_valueset": [
+   {
+    "x": 5.4,
+    "y": 40.4,
+    "label": "Defined by rule: is-a mental disorder, excluding dementia"
+   },
+   {
+    "x": 51.1,
+    "y": 40.4,
+    "label": "The codes the rule expands to today"
+   }
+  ],
+  "spr_event": [
+   {
+    "x": 5.4,
+    "y": 27.4,
+    "label": "Choose someone on the caseload"
+   },
+   {
+    "x": 34.6,
+    "y": 27.4,
+    "label": "Admission or discharge"
+   }
+  ],
+  "events_console": [
+   {
+    "x": 25.8,
+    "y": 17.9,
+    "label": "Event notification service"
+   },
+   {
+    "x": 3.0,
+    "y": 57.1,
+    "label": "Event in a CloudEvents envelope"
+   },
+   {
+    "x": 2.3,
+    "y": 77.6,
+    "label": "Approved subscriptions and their filter criteria"
+   }
+  ],
+  "events_detail": [
+   {
+    "x": 2.3,
+    "y": 30.2,
+    "label": "Each event as published"
+   },
+   {
+    "x": 57.1,
+    "y": 44.3,
+    "label": "The payload as the subscriber receives it"
+   },
+   {
+    "x": 57.1,
+    "y": 80.2,
+    "label": "Filtering object, used for matching then removed"
+   }
+  ],
+  "app_events": [
+   {
+    "x": 2.1,
+    "y": 33.9,
+    "label": "The app's subscription"
+   },
+   {
+    "x": 98.6,
+    "y": 57.3,
+    "label": "Event received and turned into action"
+   }
+  ],
+  "admission_task": [
+   {
+    "x": 51.0,
+    "y": 24.1,
+    "label": "Task for the lead professional"
+   }
+  ],
+  "cat_home": [
+   {
+    "x": 42.8,
+    "y": 24.5,
+    "label": "Registry overview"
+   },
+   {
+    "x": 33.0,
+    "y": 15.6,
+    "label": "Decision contexts at a glance"
+   }
+  ],
+  "cat_concepts": [
+   {
+    "x": 3.0,
+    "y": 11.5,
+    "label": "One concept, several representations"
+   }
+  ],
+  "cat_element": [
+   {
+    "x": 21.2,
+    "y": 36.1,
+    "label": "Registration status: superseded"
+   },
+   {
+    "x": 2.1,
+    "y": 47.4,
+    "label": "Its successor"
+   },
+   {
+    "x": 2.3,
+    "y": 62.7,
+    "label": "Meaning, separate from representation"
+   }
+  ],
+  "cat_bindings": [
+   {
+    "x": 2.3,
+    "y": 22.1,
+    "label": "Where it is implemented, with fidelity and conformance"
+   },
+   {
+    "x": 2.3,
+    "y": 45.2,
+    "label": "Decisions that depend on it"
+   }
+  ],
+  "cat_alignment": [
+   {
+    "x": 27.7,
+    "y": 24.5,
+    "label": "Data elements against systems"
+   },
+   {
+    "x": 52.6,
+    "y": 43.8,
+    "label": "Fidelity of each binding"
+   }
+  ],
+  "cat_context": [
+   {
+    "x": 48.4,
+    "y": 30.4,
+    "label": "A decision, not a dataset"
+   },
+   {
+    "x": 3.0,
+    "y": 58.0,
+    "label": "Requirements measured against live data"
+   }
+  ],
+  "cat_conformance": [
+   {
+    "x": 15.6,
+    "y": 24.5,
+    "label": "Conformance against running systems"
+   },
+   {
+    "x": 1.7,
+    "y": 40.3,
+    "label": "Re-run on demand"
+   },
+   {
+    "x": 2.3,
+    "y": 46.6,
+    "label": "Every database column described, or reported"
+   }
+  ],
+  "cat_issues": [
+   {
+    "x": 26.0,
+    "y": 24.5,
+    "label": "Authored and detected issues"
+   }
+  ],
+  "cat_exports": [
+   {
+    "x": 18.9,
+    "y": 54.1,
+    "label": "CSV for import into Sparx EA"
+   }
+  ]
+ }
+}

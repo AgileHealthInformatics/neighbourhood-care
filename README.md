@@ -15,6 +15,12 @@ A proof of concept application for integrated neighbourhood teams (INTs) to mana
 
 ![Overview](docs/screenshots/dash.png)
 
+## Guided tour
+
+`docs/index.html` is a tutorial website for the proof of concept: an interactive map of how the services work together, twelve chapters of annotated screenshots with the exact steps to try each feature, and a glossary. Open it straight from the folder in any browser, or publish it with GitHub Pages (repository **Settings**, then **Pages**, deploy from the `main` branch and the `/docs` folder) at https://agilehealthinformatics.github.io/neighbourhood-care/.
+
+To refresh the screenshots after changing the application, start a fresh stack (`docker compose down -v && docker compose up --build`), then run `python docs/tour-tools/capture.py` and `python docs/tour-tools/build.py`. The capture script needs Playwright, Pillow and httpx, and records where each numbered marker should sit by measuring the live page.
+
 ## Running it
 
 You need Docker with the Compose plugin.

@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neighbourhood Care Tour</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning: a guided tour for architects, clinicians and digital leads
+   IDEA a service manual for the proof of concept, each service keeping its own colour from the app
+   PICTURE a live system map: services as stations, an admission or a patient's words travelling between them
+   COLOUR white ground, deep ink; the five service colours (teal, indigo, brown, blue, green); magenta pins
+   TYPE Public Sans throughout, 800 for titles
+   LAYOUT home: title across the top, map full width, chapter rows; chapters: sidebar, coloured header, annotated steps */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1719);--ink:light-dark(#14232a,#e3ecee);--soft:light-dark(#53636a,#9fb0b5);--line:light-dark(#dbe3e6,#25363b);--panel:light-dark(#f4f7f8,#142125);
+--app:light-dark(#0d5c6b,#4fb3c4);--spr:light-dark(#3b3f8f,#9a9ff0);--term:light-dark(#7a4b12,#d9a35f);--events:light-dark(#2b4f8c,#7ea6e8);--cat:light-dark(#2c5a4b,#73c2a6);--gen:light-dark(#14232a,#c9d6d9);
+--pin:#c8105a;--pinink:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Public Sans",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--app)}
+img{max-width:100%;display:block}
+h1,h2,h3{line-height:1.08;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px);font-weight:800}
+h2{font-size:clamp(24px,2.6vw,32px);font-weight:800}
+h3{font-size:21px;font-weight:800}
+p{margin:.6em 0;max-width:70ch}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-size:14px}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px max(3vw,16px);background:light-dark(#14232a,#060d0f);color:#fff}
+.top a{color:#fff;text-decoration:none;font-weight:600}
+.top .brand{font-weight:800;font-size:17px;margin-right:auto;display:flex;gap:10px;align-items:center}
+.top .brand i{display:flex;gap:3px}.top .brand i b{width:9px;height:18px;border-radius:2px}
+.top nav{display:flex;gap:18px;flex-wrap:wrap}
+.top a:hover,.top a:focus-visible{text-decoration:underline}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lede{font-size:19px;color:var(--soft);max-width:62ch}
+/* home */
+.mapcard{margin-top:24px;border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden}
+.mapbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.mapbar strong{margin-right:auto}
+.fig{position:relative;min-height:440px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.mapfoot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 16px;border-top:1px solid var(--line);min-height:92px}
+.mapfoot p{margin:0}
+.steps{display:flex;gap:6px;flex-wrap:wrap}
+button,.btn{font:inherit;font-weight:600;font-size:15px;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:8px}
+button:hover,.btn:hover{background:var(--panel)}
+button:focus-visible,.btn:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--pin);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg)}
+.dot{width:44px;padding:0;justify-content:center}
+svg text{font-family:"Public Sans",system-ui,sans-serif}
+.node{cursor:pointer}
+.node rect{transition:opacity .3s}
+.chapters{display:grid;gap:14px;margin-top:20px}
+.svc{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;align-items:start;padding:16px 0;border-top:3px solid var(--c)}
+.svc h3{color:var(--c);font-size:19px}
+.svc .small{color:var(--soft);font-size:14px;margin:.3em 0 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.card{display:block;text-decoration:none;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--bg)}
+.card:hover{border-color:var(--c);box-shadow:inset 4px 0 0 var(--c)}
+.card b{display:block;font-size:17px}.card span{font-size:14.5px;color:var(--soft)}
+.card .done{float:right;color:var(--c);font-weight:800}
+.twocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px}
+/* chapter */
+.layout{display:grid;grid-template-columns:270px minmax(0,1fr);max-width:1400px;margin:0 auto}
+.side{border-right:1px solid var(--line);padding:22px 16px;position:sticky;top:52px;align-self:start;max-height:calc(100vh - 52px);overflow-y:auto}
+.side .prog{font-size:14px;color:var(--soft);margin:0 0 10px}
+.meter{height:6px;border-radius:3px;background:var(--line);margin-bottom:16px}.meter i{display:block;height:100%;border-radius:3px;background:var(--app)}
+.side ol{list-style:none;margin:0;padding:0}
+.side li a{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;text-decoration:none;color:var(--ink);font-size:15px;line-height:1.3;min-height:40px}
+.side li a:hover{background:var(--panel)}
+.side li a[aria-current]{background:var(--panel);font-weight:800}
+.side li a i{flex:none;width:12px;height:12px;border-radius:3px;background:var(--c)}
+.side li a .tick{margin-left:auto;color:var(--c);font-weight:800}
+.side .group{font-size:13px;color:var(--soft);margin:14px 10px 4px}
+.mobnav{display:none}
+.mobnav select{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink)}
+.chead{background:var(--c);color:#fff;padding:clamp(24px,3.5vw,44px) clamp(16px,3.5vw,44px)}
+.chead{color:light-dark(#fff,#0e1719)}
+.chead .svcname{font-weight:600;font-size:15px;opacity:.9}
+.chead h1{margin:.2em 0 .3em}
+.chead p{font-size:18px;max-width:66ch;margin:0}
+.chead .meta{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px;font-size:14.5px;opacity:.92}
+.cbody{padding:8px clamp(16px,3.5vw,44px) 48px}
+.step{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:28px;padding:30px 0;border-bottom:1px solid var(--line);align-items:start}
+.step.textonly{grid-template-columns:minmax(0,1fr)}
+.step h3 .n{color:var(--c);margin-right:6px}
+.shot{margin:0}
+.frame{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg);box-shadow:0 1px 0 var(--line)}
+.bar{display:flex;align-items:center;gap:6px;padding:7px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.bar b{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.bar span{margin-left:8px;flex:1;font:13px ui-monospace,Menlo,monospace;color:var(--soft);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pic{position:relative;cursor:zoom-in}
+.pin{position:absolute;transform:translate(-50%,-50%);width:28px;height:28px;min-height:0;padding:0;border-radius:50%;border:2px solid #fff;background:var(--pin);color:var(--pinink);font:800 14px/1 "Public Sans",sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer}
+.pin:hover,.pin.hi{transform:translate(-50%,-50%) scale(1.25);background:var(--pin)}
+.legend{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:4px}
+.legend li{display:flex;gap:10px;align-items:baseline;padding:5px 8px;border-radius:8px;font-size:15px;cursor:default}
+.legend li.hi{background:color-mix(in srgb,var(--pin) 12%,transparent)}
+.legend li b{flex:none;width:22px;height:22px;border-radius:50%;background:var(--pin);color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center}
+.try{margin-top:14px;border-left:4px solid var(--c);background:var(--panel);padding:10px 14px;border-radius:0 8px 8px 0}
+.try strong{display:block;font-size:15px;margin-bottom:2px}
+.try ol{margin:4px 0 0;padding-left:20px}.try li{margin:3px 0;font-size:15.5px}
+.why{margin-top:14px;font-size:15.5px;color:var(--soft)}
+.why strong{color:var(--ink)}
+.cfoot{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding-top:28px}
+.cfoot .nav{display:flex;gap:10px;flex-wrap:wrap}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13.5px;color:var(--soft);font-weight:600}
+.scroll{overflow-x:auto}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--c);margin-right:6px;vertical-align:-1px}
+.gloss input{font:inherit;font-size:16px;width:min(100%,420px);min-height:44px;padding:8px 12px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink)}
+.gloss dl{display:grid;grid-template-columns:minmax(120px,220px) minmax(0,1fr);gap:0;margin-top:18px}
+.gloss dt,.gloss dd{margin:0;padding:10px 0;border-bottom:1px solid var(--line)}
+.gloss dt{font-weight:800;padding-right:14px}
+dialog{border:0;padding:0;background:transparent;max-width:min(96vw,1500px);width:100%}
+dialog::backdrop{background:rgba(5,12,14,.86)}
+.lbhead{display:flex;justify-content:space-between;align-items:center;gap:12px;color:#fff;padding:0 0 8px;font-weight:600}
+.lbhead button{color:#fff;border-color:#fff;background:transparent}
+.lbpic{position:relative}
+.lbpic img{width:100%;border-radius:8px}
+.foot{border-top:1px solid var(--line);color:var(--soft);font-size:14px}
+@media (max-width:1100px){.step{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}.side{display:none}.mobnav{display:block;padding:12px 16px;border-bottom:1px solid var(--line)}}
+@media (max-width:640px){.fig{min-height:540px}}
+@media (max-width:600px){.svc{grid-template-columns:minmax(0,1fr)}.pin{width:22px;height:22px;font-size:11px}.mapfoot{grid-template-columns:minmax(0,1fr)}.gloss dl{grid-template-columns:minmax(0,1fr)}.gloss dt{border:0;padding-bottom:0}table{font-size:13px}th,td{padding:6px 5px}.top nav{gap:12px;font-size:14px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#start"><i><b style="background:#4fb3c4"></b><b style="background:#9a9ff0"></b><b style="background:#d9a35f"></b><b style="background:#7ea6e8"></b><b style="background:#73c2a6"></b></i>Neighbourhood Care: a guided tour</a>
+  <nav><a href="#start">Tour home</a><a href="#getting-started">Get started</a><a href="#glossary">Glossary</a><a href="https://github.com/AgileHealthInformatics/neighbourhood-care">GitHub</a></nav>
+</header>
+<main id="view"></main>
+<footer class="foot band"><div class="wrap">A proof of concept by Tito Castillo, open source under the MIT Licence. Every person, organisation and record shown is synthetic. The simulated SPR, terminology and event services are not NHS England services and do not represent their designs.</div></footer>
+<dialog id="lb" aria-label="Enlarged screenshot"><div class="lbhead"><span id="lbt"></span><span><button id="lbp" aria-label="Previous screenshot">‹</button> <button id="lbn" aria-label="Next screenshot">›</button> <button id="lbx">Close</button></span></div><div class="lbpic" id="lbpic"></div></dialog>
+<script>
+{
+const SHOTS = {"login": [{"x": 27.4, "y": 80.7, "label": "Choose who to act as"}, {"x": 76.2, "y": 47.4, "label": "Each practitioner belongs to a team"}], "dashboard": [{"x": 39.6, "y": 29.6, "label": "Care plan coverage for people with complex needs"}, {"x": 2.1, "y": 54.0, "label": "Your team's worklist"}, {"x": 51.0, "y": 54.0, "label": "Next MDT and its case list"}, {"x": 32.5, "y": 7.4, "label": "Main navigation"}], "dashboard_lower": [{"x": 2.1, "y": 12.1, "label": "Framework priority cohorts"}, {"x": 51.0, "y": 12.1, "label": "Risk tiers"}, {"x": 2.1, "y": 47.9, "label": "Workload by team"}], "patients": [{"x": 98.6, "y": 29.6, "label": "Filter by cohort, risk tier, team or your own caseload"}, {"x": 98.6, "y": 50.6, "label": "Highest risk first"}, {"x": 75.4, "y": 44.1, "label": "Care plan status at a glance"}], "record_top": [{"x": 1.4, "y": 44.2, "label": "Why you can see this record, and that the view is audited"}, {"x": 98.6, "y": 50.7, "label": "Jump to each section"}, {"x": 51.0, "y": 59.3, "label": "Every factor in the risk score is shown"}, {"x": 2.1, "y": 59.3, "label": "Cohorts and condition groups"}], "record_team": [{"x": 2.1, "y": 14.3, "label": "Teams involved, with their roles"}, {"x": 42.0, "y": 29.2, "label": "Named lead professional"}, {"x": 3.3, "y": 53.8, "label": "Add a team directly, for example after an MDT"}], "record_plan": [{"x": 2.1, "y": 28.3, "label": "Opens with what matters to the person, in their words"}, {"x": 2.1, "y": 50.8, "label": "Goals, each owned by a named team"}, {"x": 2.9, "y": 19.5, "label": "Whether the plan is published to the SPR"}], "record_referrals": [{"x": 2.1, "y": 14.4, "label": "Referrals in and out for this person"}, {"x": 2.1, "y": 34.7, "label": "Choose the receiving team"}, {"x": 24.8, "y": 34.7, "label": "Urgency"}, {"x": 2.1, "y": 43.6, "label": "Reason, in plain words"}], "referrals": [{"x": 31.8, "y": 40.2, "label": "The referral arrives in the receiving team's worklist"}, {"x": 86.1, "y": 41.3, "label": "Only the receiving team can accept or decline"}], "referral_accepted": [{"x": 2.1, "y": 51.8, "label": "Accepting adds the team to the care team"}], "spr_support": [{"x": 2.4, "y": 28.0, "label": "The support tier is told what was withheld"}, {"x": 3.0, "y": 14.5, "label": "Tier and relationship asserted to the SPR"}], "tasks": [{"x": 8.3, "y": 16.2, "label": "Tasks across teams and individuals"}, {"x": 98.6, "y": 40.8, "label": "Each task links to its person and source"}], "mdt": [{"x": 26.5, "y": 16.2, "label": "The meeting, its date and status"}, {"x": 98.6, "y": 29.6, "label": "Each person on the case list, with risk and care team"}, {"x": 2.1, "y": 56.7, "label": "Record discussion and outcome"}, {"x": 2.1, "y": 78.8, "label": "An agreed action becomes a task"}], "patients_restricted": [{"x": 1.5, "y": 35.1, "label": "Restricted: no legitimate relationship and no consent"}, {"x": 10.7, "y": 35.1, "label": "Emergency access is still possible"}], "break_glass": [{"x": 2.1, "y": 45.9, "label": "A clinical reason is mandatory"}, {"x": 4.1, "y": 56.9, "label": "Access lasts four hours and is flagged"}], "audit": [{"x": 11.8, "y": 16.2, "label": "Every view, change and denial"}, {"x": 98.6, "y": 41.5, "label": "Break-glass is flagged"}], "fhir": [{"x": 2.1, "y": 33.9, "label": "Resources in the bundle"}, {"x": 22.9, "y": 53.3, "label": "Profile each resource declares"}, {"x": 86.6, "y": 25.4, "label": "What another system receives"}], "spr_panel": [{"x": 3.0, "y": 14.5, "label": "Access tier and the relationship asserted"}, {"x": 21.6, "y": 39.0, "label": "Every item shows its source"}, {"x": 2.4, "y": 81.3, "label": "Probable duplicate across coding schemes"}, {"x": 3.7, "y": 31.2, "label": "Diagnoses to reconcile into the neighbourhood record"}, {"x": 2.4, "y": 18.6, "label": "The person's own view of their record"}], "spr_console": [{"x": 3.8, "y": 17.7, "label": "Simulated SPR console"}, {"x": 5.4, "y": 54.6, "label": "Simulate an admission or discharge"}, {"x": 51.1, "y": 80.7, "label": "What each access tier may see"}], "patient_view": [{"x": 5.4, "y": 30.4, "label": "The plan as the person sees it"}, {"x": 5.4, "y": 43.4, "label": "The person adds what matters to them now"}], "patient_view_saved": [{"x": 5.4, "y": 18.2, "label": "Shared with the care team"}], "patient_voice": [{"x": 3.3, "y": 23.3, "label": "The person's own words arrive in the plan"}, {"x": 3.3, "y": 32.1, "label": "Adopt, and the plan is republished"}], "term_lookup": [{"x": 22.5, "y": 49.9, "label": "Concept and its display"}, {"x": 6.1, "y": 54.6, "label": "Ancestors in the hierarchy"}, {"x": 22.5, "y": 63.6, "label": "Priority group by value set membership"}], "term_hierarchy": [{"x": 3.8, "y": 17.9, "label": "Illustrative SNOMED CT subset, single parent"}], "term_map": [{"x": 6.1, "y": 45.3, "label": "Local frailty code mapped to SNOMED CT"}, {"x": 47.6, "y": 49.9, "label": "Explicitly unmatched codes"}], "term_valueset": [{"x": 5.4, "y": 40.4, "label": "Defined by rule: is-a mental disorder, excluding dementia"}, {"x": 51.1, "y": 40.4, "label": "The codes the rule expands to today"}], "spr_event": [{"x": 5.4, "y": 27.4, "label": "Choose someone on the caseload"}, {"x": 34.6, "y": 27.4, "label": "Admission or discharge"}], "events_console": [{"x": 25.8, "y": 17.9, "label": "Event notification service"}, {"x": 3.0, "y": 57.1, "label": "Event in a CloudEvents envelope"}, {"x": 2.3, "y": 77.6, "label": "Approved subscriptions and their filter criteria"}], "events_detail": [{"x": 2.3, "y": 30.2, "label": "Each event as published"}, {"x": 57.1, "y": 44.3, "label": "The payload as the subscriber receives it"}, {"x": 57.1, "y": 80.2, "label": "Filtering object, used for matching then removed"}], "app_events": [{"x": 2.1, "y": 33.9, "label": "The app's subscription"}, {"x": 98.6, "y": 57.3, "label": "Event received and turned into action"}], "admission_task": [{"x": 51.0, "y": 24.1, "label": "Task for the lead professional"}], "cat_home": [{"x": 42.8, "y": 24.5, "label": "Registry overview"}, {"x": 33.0, "y": 15.6, "label": "Decision contexts at a glance"}], "cat_concepts": [{"x": 3.0, "y": 11.5, "label": "One concept, several representations"}], "cat_element": [{"x": 21.2, "y": 36.1, "label": "Registration status: superseded"}, {"x": 2.1, "y": 47.4, "label": "Its successor"}, {"x": 2.3, "y": 62.7, "label": "Meaning, separate from representation"}], "cat_bindings": [{"x": 2.3, "y": 22.1, "label": "Where it is implemented, with fidelity and conformance"}, {"x": 2.3, "y": 45.2, "label": "Decisions that depend on it"}], "cat_alignment": [{"x": 27.7, "y": 24.5, "label": "Data elements against systems"}, {"x": 52.6, "y": 43.8, "label": "Fidelity of each binding"}], "cat_context": [{"x": 48.4, "y": 30.4, "label": "A decision, not a dataset"}, {"x": 3.0, "y": 58.0, "label": "Requirements measured against live data"}], "cat_conformance": [{"x": 15.6, "y": 24.5, "label": "Conformance against running systems"}, {"x": 1.7, "y": 40.3, "label": "Re-run on demand"}, {"x": 2.3, "y": 46.6, "label": "Every database column described, or reported"}], "cat_issues": [{"x": 26.0, "y": 24.5, "label": "Authored and detected issues"}], "cat_exports": [{"x": 18.9, "y": 54.1, "label": "CSV for import into Sparx EA"}]};
+const URLS = {login:"localhost:8000/login",dashboard:"localhost:8000/",dashboard_lower:"localhost:8000/",patients:"localhost:8000/patients",record_top:"localhost:8000/patients/4",record_team:"localhost:8000/patients/4#team",record_plan:"localhost:8000/patients/4#plan",record_referrals:"localhost:8000/patients/4#referrals",referrals:"localhost:8000/referrals",referral_accepted:"localhost:8000/patients/4#team",spr_support:"localhost:8000/patients/4#spr",tasks:"localhost:8000/tasks",mdt:"localhost:8000/mdt/…",patients_restricted:"localhost:8000/patients",break_glass:"localhost:8000/patients/…/break-glass",audit:"localhost:8000/audit?bg=1",fhir:"localhost:8000/patients/4/fhir",spr_panel:"localhost:8000/patients/4#spr",spr_console:"localhost:8100/",patient_view:"localhost:8100/patient-view/9990812365",patient_view_saved:"localhost:8100/patient-view/9990812365?saved=1",patient_voice:"localhost:8000/patients/4#plan",term_lookup:"localhost:8300/?code=59621000",term_hierarchy:"localhost:8300/hierarchy",term_valueset:"localhost:8300/valueset/condition-group-mental-health",term_map:"localhost:8300/conceptmap/riverside-general-to-snomed",spr_event:"localhost:8100/",events_console:"localhost:8400/",events_detail:"localhost:8400/",app_events:"localhost:8000/events",admission_task:"localhost:8000/patients/4#tasks",cat_home:"localhost:8200/",cat_concepts:"localhost:8200/concepts",cat_element:"localhost:8200/elements/NHC-DE-0015",cat_bindings:"localhost:8200/elements/NHC-DE-0015",cat_alignment:"localhost:8200/alignment?shared=1",cat_context:"localhost:8200/contexts/NHC-DC-09",cat_conformance:"localhost:8200/conformance",cat_issues:"localhost:8200/issues",cat_exports:"localhost:8200/exports"};
+const SVC = {gen:"The proof of concept",app:"Neighbourhood Care Coordinator · port 8000",spr:"Simulated Single Patient Record · port 8100",term:"Terminology service · port 8300",events:"Event notification service · port 8400",cat:"Metadata catalogue · port 8200"};
+
+const CH = [
+{id:"getting-started",svc:"gen",title:"Getting started",mins:5,
+ intro:"Run the six services on your own machine and choose who to be. Everything in this tour works on a laptop with Docker; nothing connects to a real NHS system.",
+ steps:[
+ {title:"Start the stack",text:"<p>You need Docker Desktop (or Docker Engine with the Compose plugin). From the project folder, one command builds a single image and starts six containers: the neighbourhood application, the simulated SPR, the metadata catalogue, the terminology service, the event notification service and PostgreSQL.</p><pre>docker compose up --build</pre><p>The first build takes a few minutes. When the logs settle, open <code>http://localhost:8000</code>. To start again with fresh synthetic data, run <code>docker compose down -v</code> first.</p><p>If you prefer to check the whole chain without clicking, <code>python scripts/smoke_test.py</code> confirms every service is healthy and sends a simulated admission all the way through.</p>",
+  why:"The same image runs every service, so a reviewer can stand the whole thing up from a clean machine in one step. GitHub Actions does exactly this on every push."},
+ {shot:"login",title:"Choose who to be",text:"<p>There is no real authentication. Instead you pick a practitioner, and what you can see depends on your team's relationship with each person. The cast covers general practice, NHS community and mental health services, the local authority, a hospice, a community pharmacy and a voluntary sector social prescribing service.</p><p>The tour mostly follows three people: <strong>Jo Pennington</strong>, the neighbourhood care co-ordinator at the single point of access; <strong>Dee Harper</strong>, a social prescribing link worker; and, behind the scenes, <strong>Irene Fletcher</strong>, a 95-year-old care home resident living with dementia.</p>",
+  try:["Open http://localhost:8000.","Choose Jo Pennington.","Use Switch user, top right, whenever the tour asks you to become someone else."]}
+ ]},
+{id:"overview",svc:"app",title:"The neighbourhood overview",mins:4,
+ intro:"The first screen is built around the Neighbourhood Health Framework rather than around one organisation's activity: the caseload, the people with complex needs, and progress towards an agreed care plan for each of them.",
+ steps:[
+ {shot:"dashboard",title:"Measures that come from the framework",text:"<p>The headline figures are the neighbourhood caseload, the people with complex needs, and the proportion of those people with an agreed care plan, shown against the national ambition of 95% by 2027. Below sit the signed-in practitioner's team worklist, the next multidisciplinary team meeting with its case list, recent event notifications, and the highest-risk people who have no agreed plan.</p><p>The last figure on the top row counts agreed plans visible through the SPR. It starts at zero; you will change that in the SPR chapter.</p>",
+  try:["As Jo Pennington, read the care plan coverage figure.","Follow a name under 'Highest-risk people without an agreed plan'."]},
+ {shot:"dashboard_lower",title:"Cohorts, risk and workload",text:"<p>Every person is placed in the framework's priority cohorts (frailty, end of life, care home residents, housebound, multiple long-term conditions), and a person can sit in more than one. The risk tiers come from a deliberately simple additive score. The workload table shows active caseload, referrals waiting, open and overdue tasks for every team, so a co-ordinator can see where pressure is building across organisational boundaries.</p>",
+  why:"<strong>Why so simple?</strong> The score is illustrative and uncalibrated. Its purpose is to show that every contributing factor can be explained on the record, which a validated local tool would also need to do."}
+ ]},
+{id:"the-record",svc:"app",title:"The person's record",mins:6,
+ intro:"One shared record per person, used by every team through its own lens. This chapter walks through Irene Fletcher's record from the top.",
+ steps:[
+ {shot:"patients",title:"The caseload, highest risk first",text:"<p>The caseload lists everyone in the neighbourhood with their cohorts, risk tier, the teams involved, care plan status and lead professional. Filters narrow it by cohort, tier, team, or to your own team's caseload. Some rows may appear as restricted records; the information governance chapter explains why.</p>",
+  try:["Open Patients.","Set Cohort to Care home and press Apply.","Open Irene Fletcher."]},
+ {shot:"record_top",title:"Access basis, summary and risk",text:"<p>Every record opens by stating why you are allowed to see it (here, Irene's consent to sharing across the neighbourhood team) and that the view has been audited. The clinical summary shows her cohorts and condition groups, each condition coded in SNOMED CT. The risk panel lists every factor in her score, and the lead professional can be changed from any team.</p><p>The row of rounded links jumps to each section, and <strong>View as FHIR</strong> at its right-hand end opens the interoperable representation (see the FHIR chapter).</p>"},
+ {shot:"record_team",title:"The care team and lead professional",text:"<p>Teams join a person's care team through time-bounded involvements, either by accepting a referral or by being added directly, for example after an MDT decision. Each involvement records the role and the reason. One practitioner, from any team, is the named lead professional; for Irene that is a community staff nurse.</p>",
+  why:"The person sits at the centre of the data model and teams relate to them, rather than any one organisation owning the person. That mirrors the shift the framework describes towards shared responsibility for a population."},
+ {shot:"record_plan",title:"The personalised care and support plan",text:"<p>The plan opens with what matters to the person, in their own words, then goals each owned by a named team, advance care planning and ReSPECT status, and a review date. The SPR line shows whether the plan has been published to the Single Patient Record, and so whether anyone outside this application can see it.</p>",
+  try:["Change a goal's status; the plan saves immediately.","Open Edit plan to see the full set of fields."]}
+ ]},
+{id:"working-across-teams",svc:"app",title:"Working across teams",mins:7,
+ intro:"Referrals, tasks and MDT case management are the working tools of an integrated neighbourhood team. All three cross organisational boundaries in this proof of concept.",
+ steps:[
+ {shot:"record_referrals",title:"Make a referral",text:"<p>From the record, Jo refers Irene to Social Prescribing and Wellbeing, a voluntary sector team, because she has been lonely since moving into the care home and wants to stay connected with her church. The referral goes to the team, not to an individual.</p>",
+  try:["As Jo, open Irene Fletcher and expand Make a referral.","Choose Social Prescribing and Wellbeing, give a reason and press Send referral."]},
+ {shot:"referrals",title:"The receiving team decides",text:"<p>Only the receiving team can accept or decline. Dee Harper sees the referral in her team's worklist alongside others waiting, with the urgency and the reason in plain words.</p>",
+  try:["Switch user to Dee Harper.","Open Referrals and press Accept on Irene's referral."]},
+ {shot:"referral_accepted",title:"Acceptance changes the care team",text:"<p>Accepting the referral adds Social Prescribing and Wellbeing to Irene's care team automatically, with the reason carried across. Dee now has a legitimate relationship with Irene, which matters for what she can see in later chapters.</p>"},
+ {shot:"tasks",title:"Tasks for teams and individuals",text:"<p>Tasks can be assigned to any team or any individual. They come from care plans, referrals, MDT decisions and, as you will see in the events chapter, from hospital admissions and discharges. Overdue tasks are highlighted, and each one links to its person.</p>"},
+ {shot:"mdt",title:"The MDT case list",text:"<p>A multidisciplinary team meeting has a case list, suggested by risk score. For each person the meeting records the discussion and the outcome, and an agreed action becomes a task for the owning team as soon as the outcome is saved.</p>",
+  try:["As Jo, open MDT and choose the next planned meeting.","Record a discussion and outcome, add an action with an owner, and press Record outcome.","Open Tasks to find the new action."]}
+ ]},
+{id:"information-governance",svc:"app",title:"Information governance",mins:6,
+ intro:"Access to a record needs a legitimate relationship, emergency access is possible but accountable, and every view, change and refusal is audited. These are part of the design, not settings.",
+ steps:[
+ {shot:"patients_restricted",title:"Restricted records",text:"<p>A team can open a record when the person is registered with its practice, the team is actively in the care team, there is a pending referral to the team, or the person has consented to sharing across the neighbourhood team. Without one of these, the person appears as a restricted record with no clinical detail at all.</p>",
+  try:["Switch user to Dee Harper.","Open Patients and find a row marked Restricted record."]},
+ {shot:"break_glass",title:"Emergency access",text:"<p>Where there is an immediate clinical or safeguarding need, a practitioner can override the restriction. A reason of at least ten characters is mandatory, access lasts four hours, and the name, reason and every page viewed are recorded for review by the Caldicott Guardian.</p>",
+  try:["Press Emergency access on a restricted record.","Give a reason and press Grant emergency access."]},
+ {shot:"audit",title:"The audit trail",text:"<p>The audit trail records every view, change, denial and emergency access across all teams. Filtering to break-glass shows the grant and each view made under it, flagged.</p>"},
+ {shot:"spr_support",title:"Role decides what the SPR returns",text:"<p>The same principle extends to the SPR. When Dee opens Irene's record, the SPR is told her access tier (support) and the relationship the application has computed (care team member). It returns allergies and the care plan only, and says plainly which resource types were withheld, so nobody mistakes a filtered view for a complete one.</p>",
+  why:"In a live service the tier and the relationship would come from CIS2 and national role-based access control, not from request headers."}
+ ]},
+{id:"fhir",svc:"app",title:"The record as FHIR",mins:3,
+ intro:"Every record can be expressed as a FHIR R4 Bundle shaped towards HL7 UK Core, which is what another system would receive.",
+ steps:[
+ {shot:"fhir",title:"View as FHIR",text:"<p>The FHIR view shows how many of each resource type the bundle contains (Patient, Condition, CareTeam, CarePlan, Goal, ServiceRequest, Task), a table with each resource's id, declared UK Core profile and a plain summary, and then the raw JSON. NHS numbers use the national identifier system and come from the 999 test range, Modulus 11 valid. Producing the bundle is audited under the same rules as opening the record.</p><p><strong>Download JSON</strong> saves the bundle exactly as a system calling <code>/fhir/Patient/{id}/$everything</code> would receive it.</p>",
+  try:["On any record, press View as FHIR at the right-hand end of the section links.","Expand the raw JSON and find the NHS number identifier."]},
+ {title:"What the metadata catalogue found",text:"<p>The catalogue (last chapter) checks this export against registered value domains. On its first run it found that goals not yet started were exported with a goal achievement code that is not in the FHIR value set. That was fixed. It is a small example of the case for checking interoperable output against governed definitions, rather than assuming it.</p>"}
+ ]},
+{id:"spr",svc:"spr",title:"Interoperating with an SPR",mins:7,
+ intro:"The simulated Single Patient Record federates the GP record and a regional shared care record, holds pathology and vaccinations centrally, applies tiered access and offers a FHIR API. The neighbourhood application treats it as the source of the clinical picture.",
+ steps:[
+ {shot:"spr_panel",title:"The SPR panel on the record",text:"<p>When a practitioner opens a record, the application asks the SPR for a summary, asserting who the practitioner is, their tier and their legitimate relationship. Nothing in the panel is stored by the neighbourhood application. Every item carries its source badge (GP, ShCR, Path, Vacc).</p><p>Because the SPR federates differently coded sources, it flags semantic problems: a hospital diagnosis in ICD-10 that is probably a duplicate of a GP-recorded condition, and hospital diagnoses not yet in the neighbourhood record. One of Irene's, <em>Frailty</em>, arrived as a local hospital code and was mapped to SNOMED CT by the terminology service.</p>",
+  try:["As Jo, open Irene Fletcher and scroll to From the Single Patient Record.","Press Add to neighbourhood record beside Atrial fibrillation, then look at the risk score."]},
+ {shot:"spr_console",title:"The SPR console",text:"<p>The SPR's own console (port 8100) shows what it holds, where each item comes from, the conditions flagged as possible duplicates, local hospital codes with no national meaning, the tiered access rules and every access logged against its asserted basis. It is also where you simulate a hospital admission or discharge (see the events chapter).</p>",
+  try:["On the overview, press Publish agreed plans to SPR.","Open http://localhost:8100 and see the care plans contributed."]},
+ {title:"A division of responsibilities",text:"<p>The integration demonstrates a principle more than a product: source systems remain the source of the clinical picture, and the neighbourhood application keeps only what no source system holds (who is in the care team, referrals, tasks and MDT decisions) and authors the personalised care plan, which it publishes back to the SPR as a FHIR CarePlan. If the SPR is unavailable, or has no record for someone just registered, the application says so and carries on.</p>",
+  why:"The SPR here is shaped by what DHSC and NHS England have published about the national SPR. It is not an NHS England service and does not represent the actual design."}
+ ]},
+{id:"patient-voice",svc:"spr",title:"The person's own voice",mins:4,
+ intro:"The SPR gives people a view of their own record, and lets them add to what matters to them. Their words travel back into the care plan the team works from.",
+ steps:[
+ {shot:"patient_view",title:"The person's view",text:"<p>The <strong>Open the person's view</strong> button at the top of the SPR panel opens the SPR's simulated patient view in a new tab. It shows the person their care plan as their team has shared it, their conditions, medicines and test results, and invites them to tell their care team what matters to them now.</p>",
+  try:["On Irene's record, press Open the person's view.","Type something under 'Tell your care team what matters to you now'."]},
+ {shot:"patient_view_saved",title:"Shared with the care team",text:"<p>When the person shares an update, the SPR keeps it with their care plan, preserves it across later professional updates, and publishes a patient contribution event. The care team does not need to be looking.</p>"},
+ {shot:"patient_voice",title:"Adopted into the plan",text:"<p>The next time anyone opens Irene's record, her words appear at the top of the care plan with an option to adopt them, which replaces the current statement and republishes the plan. A review task has already been created for her lead professional by the event notification service. If a person has no plan yet, adopting their words starts one.</p>",
+  try:["Return to the record's tab and refresh it.","Press Adopt into the plan."]}
+ ]},
+{id:"terminology",svc:"term",title:"Shared terminology",mins:5,
+ intro:"Shared meaning provided once, as a service, rather than copied into every application. The terminology service implements the FHIR terminology operations the other services need.",
+ steps:[
+ {shot:"term_lookup",title:"Look up a code",text:"<p>The service holds an illustrative subset of SNOMED CT (32 concepts in a simplified single-parent hierarchy), a handful of ICD-10 and LOINC codes, and Riverside General's local diagnosis codes. Looking up <code>59621000</code>, essential hypertension, shows its ancestors and its priority group, CVD, worked out from value set membership.</p>",
+  try:["Open http://localhost:8300.","Look up 59621000.","Try 52448006 (dementia) and note its group."]},
+ {shot:"term_hierarchy",title:"The hierarchy",text:"<p>The hierarchy page shows the whole subset, with the priority condition group each concept falls into. The SPR uses <code>$subsumes</code> over this hierarchy to decide when a hospital diagnosis is probably a duplicate of something already in the GP record.</p>"},
+ {shot:"term_valueset",title:"Groups defined by rule",text:"<p>The framework's priority condition groups are intensional value sets: CVD is everything under disorder of the cardiovascular system, and mental health is every mental disorder except dementia, which is its own group. A new descendant concept joins its group without anyone editing a list. The neighbourhood application asks this service which group a reconciled diagnosis belongs to.</p>"},
+ {shot:"term_map",title:"Concept maps with stated equivalence",text:"<p>Two concept maps translate ICD-10 and the hospital's local codes to SNOMED CT, stating equivalence in the FHIR R4 convention. One local code maps to Frailty; the other two are explicitly unmatched and raised with the hospital. Mapping that one code lifted the share of SPR diagnoses carrying a national code from 94.1% to 96.3%, which moved a decision context in the catalogue from unmet to met.</p>",
+  why:"In England the authoritative source is the NHS England Terminology Server. This subset is illustrative and is not a SNOMED CT release."}
+ ]},
+{id:"events",svc:"events",title:"Event notifications",mins:7,
+ intro:"Tell the team that something has happened, so nobody has to go looking. The event notification service follows the pattern of the national Multicast Notification Service.",
+ steps:[
+ {shot:"spr_event",title:"Simulate a hospital event",text:"<p>The SPR console has a panel standing in for Riverside General recording an admission or discharge in the shared care record. The SPR records the encounter and publishes a lightweight event: what happened, to whom, and where the detail is.</p>",
+  try:["Open http://localhost:8100.","Under Simulate a hospital event, choose Irene Fletcher, choose Admission, give a reason and press Record and publish."]},
+ {shot:"events_console",title:"Approved subscriptions",text:"<p>The event service (port 8400) lists the event types, their publisher and approved subscribers, and the subscriptions in force. The neighbourhood application subscribed at start-up for everyone registered with its practices; a subscriber can only subscribe to an event type once the publisher has approved it.</p>"},
+ {shot:"events_detail",title:"Filtering removed before delivery",text:"<p>Each event arrives as a CloudEvents 1.0 envelope with a filtering object, used only to match subscriptions. Expanding <strong>As delivered</strong> shows the payload the subscriber actually receives, with the filtering removed, and the delivery log records attempts and outcomes, with up to three tries.</p>"},
+ {shot:"app_events",title:"Turned into action",text:"<p>In the neighbourhood application, the Events page shows each notification received and what was done about it. An admission creates a task for the lead professional, updates the admission count from the source, and lists the person for the next MDT, or notes that they are already listed.</p>",
+  try:["As Jo, open Events.","Back on the SPR console, discharge Irene and watch the follow-up task arrive."]},
+ {shot:"admission_task",title:"On the person's record",text:"<p>The tasks appear on Irene's record for her lead professional's team. The application deliberately does not fetch clinical detail using system credentials when an event arrives. The admission detail appears in the SPR panel when a practitioner opens the record through their own legitimate relationship.</p>"}
+ ]},
+{id:"catalogue",svc:"cat",title:"The metadata catalogue",mins:10,
+ intro:"A registry in the ISO/IEC 11179 tradition, influenced by METeOR, that describes the data in every service as governed, shared meaning and checks itself against the running systems.",
+ steps:[
+ {shot:"cat_home",title:"The registry at a glance",text:"<p>The overview counts registered items by layer (national core, regional and neighbourhood extension) and registration status, summarises how faithfully each implementation carries registered meaning, and shows how many fitness-for-purpose requirements are met. It currently describes 117 data elements across nine decision contexts.</p>"},
+ {shot:"cat_concepts",title:"One concept, several representations",text:"<p>Object classes and properties form data element concepts, and a data element pairs a concept with a value domain. So one concept can have several registered representations: frailty status is represented by the original eFI category, the eFI2 score and the Clinical Frailty Scale, and a diagnosis by SNOMED CT, ICD-10, a local hospital code and display text.</p>"},
+ {shot:"cat_element",title:"Registration as governance",text:"<p>Every item has a steward, a registration status, a version and a history. The eFI category is registered as superseded by eFI2, with guidance for use that says plainly it still drives the neighbourhood risk score.</p>"},
+ {shot:"cat_bindings",title:"Bindings and their fidelity",text:"<p>Bindings record where each data element is implemented (a database column, a FHIR path, an SPR request header or a derivation) and with what fidelity: exact, mapped, approximate, lossy, or carried only as text. Each binding shows its completeness and conformance, and the decisions and issues that depend on it.</p>"},
+ {shot:"cat_alignment",title:"Where meaning survives exchange",text:"<p>The alignment matrix sets every data element against every system and interface. Ticking 'only elements in two or more systems' shows where meaning survives exchange intact and where it degrades, for example sex exported as FHIR administrative gender.</p>",
+  try:["Open http://localhost:8200/alignment.","Tick Only elements in two or more systems and press Apply."]},
+ {shot:"cat_context",title:"Decisions, not datasets",text:"<p>Decision contexts name the data elements a decision relies on and what good enough means for it, measured against the data. The newest, responding to hospital admission and discharge, is measured from live events: whether they were actioned, carried a valid NHS number, and were handled within a day.</p>"},
+ {shot:"cat_conformance",title:"Checked against the live systems",text:"<p>On start-up and on demand the catalogue tests every binding: schema coverage of the neighbourhood database, completeness, and conformance to the value domain using NHS number Modulus 11, SNOMED CT Verhoeff and LOINC Mod 10 check digits, and terminology lookups. In Docker it reads the live database, so your actions in this tour change its results.</p>",
+  try:["Publish care plans in the app.","Press Re-run checks and compare the care plan coverage context."]},
+ {shot:"cat_issues",title:"The issues register",text:"<p>Eleven authored issues sit alongside issues the engine detects on every run: nonconforming values, superseded elements still in use, registered elements nothing implements, undocumented columns, schema drift and unmet requirements. Each authored issue carries a recommendation.</p>"},
+ {shot:"cat_exports",title:"Exports, including Sparx EA",text:"<p>The registry exports as JSON, data elements and bindings as CSV, and a CSV shaped for import into Sparx Enterprise Architect, with object classes, value domains and data elements as stereotyped classes and registry attributes as tagged values.</p>"}
+ ]},
+{id:"under-the-bonnet",svc:"gen",title:"Under the bonnet",mins:5,
+ intro:"How the pieces fit, how it is tested, and what this proof of concept deliberately is not.",
+ steps:[
+ {title:"Six services, one image",html:"svc"},
+ {title:"Tests and continuous integration",text:"<p>58 automated tests cover access control, break-glass, the referral flow, FHIR output, SPR integration, terminology operations, event rules, persistence and an end-to-end path from the SPR through the event service to the application. GitHub Actions runs them on every push, then builds the image, starts all six services and runs the smoke test against them.</p>"},
+ {title:"What it is not",text:"<p>This is a demonstration of concepts, not a candidate system. There is no real authentication; demographics are entered locally rather than traced against PDS; consent is a single flag; the risk score is uncalibrated; the FHIR declares UK Core profiles without validation; the terminology subset and concept maps are illustrative; the event service uses webhooks and a shared token rather than national channels and signed identities; and no clinical safety case, DSPT assessment, accessibility audit or penetration test has been undertaken.</p><p>The code is open source under the MIT Licence and the repository welcomes discussion.</p>"}
+ ]},
+{id:"glossary",svc:"gen",title:"Glossary",mins:0,intro:"Terms used in the proof of concept and this tour.",steps:[{title:"",html:"gloss"}]}
+];
+
+const GLOSS = [
+["Access tier","The level of SPR content a role may see: clinical, care or support."],
+["Break-glass","Time-limited emergency access to a record without a legitimate relationship, with a mandatory reason, flagged in the audit trail."],
+["Binding","In the catalogue, where a data element is implemented and with what fidelity."],
+["CIS2","NHS Care Identity Service 2, the national identity service for health staff."],
+["CloudEvents","An open specification for describing events; the event service uses a constrained version 1.0 envelope."],
+["Concept map","A FHIR resource translating codes from one system to another, with stated equivalence."],
+["Data element","In ISO/IEC 11179, a data element concept paired with a value domain."],
+["Decision context","In the catalogue, a decision, the data it relies on, and measured requirements for that data to be fit for purpose."],
+["eFI and eFI2","The electronic Frailty Index and its successor, used in GP systems to identify frailty."],
+["FHIR R4","HL7 Fast Healthcare Interoperability Resources, release 4."],
+["INT","Integrated neighbourhood team."],
+["ISO/IEC 11179","The international standard for metadata registries."],
+["Lead professional","The named practitioner who co-ordinates a person's care across teams."],
+["Legitimate relationship","The basis on which a team may open a record: registration, care team membership, a pending referral, or consent."],
+["MDT","Multidisciplinary team meeting."],
+["METeOR","Australia's metadata registry, an influence on the catalogue's design."],
+["MNS","The NHS Multicast Notification Service, which replaces the National Events Management Service."],
+["ReSPECT","A process and form recording recommendations for emergency care and treatment."],
+["ShCR","Shared care record, held regionally."],
+["SNOMED CT","The clinical terminology used across the NHS in England."],
+["SPoA","Single point of access to the neighbourhood team."],
+["SPR","Single Patient Record, the national programme to give a single view of a person's record. Simulated here."],
+["UK Core","HL7 UK's FHIR profiles for use across the UK."],
+["Value domain","In ISO/IEC 11179, the set of permissible values for a data element."],
+["Value set","A FHIR resource defining a set of codes, here by rule over the SNOMED CT hierarchy."]
+];
+
+const SVCROWS = [["app","Neighbourhood Care Coordinator","8000","The integrated neighbourhood team's working application (FastAPI, SQLAlchemy, PostgreSQL)"],["spr","Simulated Single Patient Record","8100","Federated record, central stores, tiered access, FHIR API and patient view"],["cat","Metadata catalogue","8200","ISO/IEC 11179 registry checked against the live systems"],["term","Terminology service","8300","FHIR terminology operations over SNOMED CT, ICD-10, LOINC and local codes"],["events","Event notification service","8400","Publish and subscribe for admissions, discharges and patient contributions"],["gen","PostgreSQL","internal","The neighbourhood application's database"]];
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let done = {};
+try { done = JSON.parse(localStorage.getItem("nc-tour-done") || "{}"); } catch (e) {}
+const saveDone = () => { try { localStorage.setItem("nc-tour-done", JSON.stringify(done)); } catch (e) {} };
+const view = document.getElementById("view");
+
+function pins(name) {
+  return (SHOTS[name] || []).map((h, i) => `<button class="pin" data-i="${i}" style="left:${Math.max(2, Math.min(98, h.x))}%;top:${Math.max(3, Math.min(97, h.y))}%" aria-label="${i + 1}: ${esc(h.label)}">${i + 1}</button>`).join("");
+}
+function figure(name, title) {
+  const spots = SHOTS[name] || [];
+  return `<figure class="shot" data-shot="${name}"><div class="frame"><div class="bar"><b></b><b></b><b></b><span>${esc(URLS[name] || "")}</span></div>
+  <div class="pic" role="button" tabindex="0" aria-label="Enlarge screenshot: ${esc(title)}"><img src="img/${name}.webp" width="1280" height="800" loading="lazy" alt="Screenshot: ${esc(title)}">${pins(name)}</div></div>
+  ${spots.length ? `<ol class="legend">${spots.map((h, i) => `<li data-i="${i}"><b>${i + 1}</b><span>${esc(h.label)}</span></li>`).join("")}</ol>` : ""}</figure>`;
+}
+function stepHTML(ch, s, i) {
+  let body = s.text || "";
+  if (s.html === "svc") body = `<p>Every service is built from the same Docker image and finds the others through environment variables. Without them, terminology runs in-process and no events are published, so each service also works on its own.</p><div class="scroll"><table><thead><tr><th>Service</th><th>Port</th><th>What it does</th></tr></thead><tbody>${SVCROWS.map(r => `<tr style="--c:var(--${r[0]})"><td><span class="sw"></span>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("")}</tbody></table></div>`;
+  if (s.html === "gloss") body = `<div class="gloss"><label for="gq">Filter terms</label><br><input id="gq" type="search" placeholder="For example SPR or value"><dl id="gl"></dl></div>`;
+  const text = `<div>${s.title ? `<h3><span class="n">${i + 1}</span>${esc(s.title)}</h3>` : ""}${body}${s.try ? `<div class="try"><strong>Try it</strong><ol>${s.try.map(t => `<li>${esc(t)}</li>`).join("")}</ol></div>` : ""}${s.why ? `<p class="why">${s.why}</p>` : ""}</div>`;
+  return s.shot ? `<section class="step">${figure(s.shot, s.title)}${text}</section>` : `<section class="step textonly">${text}</section>`;
+}
+function sideHTML(cur) {
+  const n = CH.filter(c => done[c.id]).length;
+  return `<p class="prog">${n} of ${CH.length} chapters complete</p><div class="meter"><i style="width:${Math.round(n / CH.length * 100)}%"></i></div><ol>${CH.map(c => `<li style="--c:var(--${c.svc})"><a href="#${c.id}" ${c.id === cur ? 'aria-current="page"' : ""}><i></i>${esc(c.title)}${done[c.id] ? '<span class="tick" aria-label="complete">✓</span>' : ""}</a></li>`).join("")}</ol>`;
+}
+function chapter(id) {
+  const k = CH.findIndex(c => c.id === id), ch = CH[k], prev = CH[k - 1], next = CH[k + 1];
+  view.innerHTML = `<div class="mobnav"><label for="jump" class="prog">Chapter</label><select id="jump">${CH.map(c => `<option value="${c.id}" ${c.id === id ? "selected" : ""}>${esc(c.title)}${done[c.id] ? " ✓" : ""}</option>`).join("")}</select></div>
+  <div class="layout"><aside class="side" aria-label="Chapters">${sideHTML(id)}</aside><article style="--c:var(--${ch.svc})">
+  <header class="chead"><div class="svcname">${esc(SVC[ch.svc])}</div><h1>${esc(ch.title)}</h1><p>${esc(ch.intro)}</p>${ch.mins ? `<div class="meta"><span>Chapter ${k + 1} of ${CH.length - 1}</span><span>About ${ch.mins} minutes</span><span>${ch.steps.length} step${ch.steps.length > 1 ? "s" : ""}</span></div>` : ""}</header>
+  <div class="cbody">${ch.steps.map((s, i) => stepHTML(ch, s, i)).join("")}
+  <div class="cfoot"><button id="mark" class="${done[id] ? "on" : ""}">${done[id] ? "✓ Chapter complete" : "Mark chapter complete"}</button><div class="nav">${prev ? `<a class="btn" href="#${prev.id}">‹ ${esc(prev.title)}</a>` : `<a class="btn" href="#start">‹ Tour home</a>`}${next ? `<a class="btn" href="#${next.id}">${esc(next.title)} ›</a>` : ""}</div></div></div></article></div>`;
+  document.getElementById("mark").onclick = () => { done[id] = !done[id]; saveDone(); chapter(id); };
+  document.getElementById("jump").onchange = e => { location.hash = e.target.value; };
+  if (ch.steps[0].html === "gloss") {
+    const q = document.getElementById("gq"), gl = document.getElementById("gl");
+    const draw = () => { const t = q.value.trim().toLowerCase(); gl.innerHTML = GLOSS.filter(g => !t || (g[0] + " " + g[1]).toLowerCase().includes(t)).map(g => `<dt>${esc(g[0])}</dt><dd>${esc(g[1])}</dd>`).join("") || "<dd>No matching terms.</dd>"; };
+    q.oninput = draw; draw();
+  }
+}
+
+/* ---------- home: system map ---------- */
+const NODES = {
+  patient:{label:"The person",sub:"patient view",svc:"spr",ch:"patient-voice",info:"People see their own record through the SPR's patient view and add to what matters to them. Their words travel back into the care plan."},
+  hospital:{label:"Hospital",sub:"shared care record",svc:"gen",ch:"events",info:"Riverside General's shared care record. Its admissions, discharges and diagnoses reach the neighbourhood through the SPR."},
+  spr:{label:"Single Patient Record",short:"SPR",sub:"port 8100",svc:"spr",ch:"spr",info:"Federates the GP record and the shared care record, holds pathology and vaccinations centrally, applies tiered access and publishes events."},
+  term:{label:"Terminology",sub:"port 8300",svc:"term",ch:"terminology",info:"FHIR terminology operations: translates hospital codes, detects duplicates by subsumption, and places diagnoses in priority groups by value set."},
+  events:{label:"Event notification",short:"Events",sub:"port 8400",svc:"events",ch:"events",info:"Matches lightweight CloudEvents to approved subscriptions, removes the filtering object and delivers by webhook with retries."},
+  app:{label:"Neighbourhood app",short:"Neighbourhood",sub:"port 8000",svc:"app",ch:"overview",info:"The integrated neighbourhood team's working application: shared caseload, care plans, referrals, tasks, MDTs, access control and audit."}
+};
+const EDGES = [["patient","spr"],["hospital","spr"],["spr","term"],["spr","events"],["events","app"],["app","spr"],["app","term"]];
+const JOURNEYS = {
+  admission:{name:"An admission",steps:[
+    {at:"hospital",hi:[],t:"Riverside General admits a person on the caseload. In the proof of concept you trigger this from the SPR console."},
+    {at:"spr",hi:[["hospital","spr"]],t:"The SPR records the encounter and publishes a lightweight event: what happened, to whom, and where the detail is."},
+    {at:"events",hi:[["spr","events"]],t:"The event service matches it to the app's approved subscription by registered practice, then removes the filtering object."},
+    {at:"app",hi:[["events","app"]],t:"The app creates a task for the lead professional, updates the admission count from the source and lists the person for the next MDT."},
+    {at:"spr",hi:[["app","spr"]],t:"When a practitioner opens the record, the app asks the SPR for the detail under that practitioner's own legitimate relationship."},
+    {at:"cat",hi:[],t:"The metadata catalogue measures whether events were actioned, carried a valid NHS number and were handled within a day."}]},
+  voice:{name:"A person's own words",steps:[
+    {at:"app",hi:[],t:"A practitioner agrees the care plan, opening with what matters to the person in their own words."},
+    {at:"spr",hi:[["app","spr"]],t:"The app publishes the plan to the SPR as a FHIR CarePlan, which the SPR versions and keeps."},
+    {at:"patient",hi:[["patient","spr"]],t:"The person reads their plan in the patient view and tells their team what matters to them now."},
+    {at:"events",hi:[["spr","events"]],t:"The SPR keeps the words with the plan and publishes a patient contribution event."},
+    {at:"app",hi:[["events","app"]],t:"A review task appears for the lead professional, and the words wait on the record with Adopt into the plan."},
+    {at:"cat",hi:[],t:"The catalogue checks every published care plan against its registered value domains."}]}
+};
+let jname = "admission", jstep = -1, picked = null;
+
+function layout(W, H) {
+  const narrow = W < 640, catH = 64, h = H - catH - 16;
+  const P = narrow
+    ? {patient:[.27,.09],hospital:[.73,.09],spr:[.5,.33],term:[.24,.58],events:[.76,.58],app:[.5,.84]}
+    : {patient:[.11,.22],hospital:[.11,.78],spr:[.36,.5],term:[.62,.18],events:[.62,.82],app:[.87,.5]};
+  const pos = {}; for (const k in P) pos[k] = [P[k][0] * W, 14 + P[k][1] * (h - 28)];
+  pos.cat = [W / 2, H - catH / 2 - 8];
+  return {pos, nw: Math.min(narrow ? 150 : 178, W * (narrow ? .42 : .2)), nh: 58, catH, narrow};
+}
+function drawMap() {
+  const s = document.getElementById("map"); if (!s) return;
+  const W = s.clientWidth, H = s.clientHeight; if (!W) return;
+  const L = layout(W, H), J = JOURNEYS[jname], st = J.steps[jstep];
+  const hiE = st ? st.hi.map(e => e.join("-")) : [];
+  const col = k => `var(--${k})`;
+  let out = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--soft)"/></marker><marker id="ahh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--pin)"/></marker></defs>`;
+  for (const k in NODES) { const [x] = L.pos[k]; const y = L.pos[k][1] + L.nh / 2; out += `<line x1="${x}" y1="${y}" x2="${x}" y2="${H - L.catH - 8}" stroke="var(--cat)" stroke-width="1.5" stroke-dasharray="3 5" opacity=".5"/>`; }
+  for (const [a, b] of EDGES) {
+    const [x1, y1] = L.pos[a], [x2, y2] = L.pos[b], hi = hiE.includes(a + "-" + b);
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    const sh = (p, u, sgn) => { const tx = (L.nw / 2 + 4) / Math.abs(u[0] || 1e-6), ty = (L.nh / 2 + 4) / Math.abs(u[1] || 1e-6), t = Math.min(tx, ty); return [p[0] + sgn * u[0] * t, p[1] + sgn * u[1] * t]; };
+    const off = (a === "app" && b === "spr") || (a === "spr" && b === "events") ? 0 : 0;
+    const A = sh([x1, y1], [ux, uy], 1), B = sh([x2, y2], [ux, uy], -1);
+    out += `<line x1="${A[0]}" y1="${A[1] + off}" x2="${B[0]}" y2="${B[1] + off}" stroke="${hi ? "var(--pin)" : "var(--soft)"}" stroke-width="${hi ? 4 : 2}" marker-end="url(#${hi ? "ahh" : "ah"})" opacity="${st && !hi ? .35 : 1}"/>`;
+  }
+  const [cx, cy] = L.pos.cat;
+  out += `<g class="node" data-k="cat" tabindex="0" role="button" aria-label="Metadata catalogue"><rect x="12" y="${cy - L.catH / 2}" width="${W - 24}" height="${L.catH}" rx="10" fill="${col("cat")}" opacity="${st && st.at !== "cat" ? .55 : 1}"/><text x="${W / 2}" y="${cy - 3}" text-anchor="middle" fill="var(--bg)" font-weight="800" font-size="16">Metadata catalogue · port 8200</text><text x="${W / 2}" y="${cy + 17}" text-anchor="middle" fill="var(--bg)" font-size="13.5">${L.narrow ? "Describes and checks every service" : "Describes the data in every service above, and checks each against its registered meaning"}</text></g>`;
+  for (const k in NODES) {
+    const n = NODES[k], [x, y] = L.pos[k], on = st && st.at === k, dim = st && !on;
+    out += `<g class="node" data-k="${k}" tabindex="0" role="button" aria-label="${esc(n.label)}"><rect x="${x - L.nw / 2}" y="${y - L.nh / 2}" width="${L.nw}" height="${L.nh}" rx="10" fill="${col(n.svc)}" opacity="${dim ? .45 : 1}" stroke="${on || picked === k ? "var(--pin)" : "none"}" stroke-width="4"/><text x="${x}" y="${y - 3}" text-anchor="middle" fill="var(--bg)" font-weight="800" font-size="${L.narrow ? 14 : 15}">${esc(L.narrow && n.short ? n.short : n.label)}</text><text x="${x}" y="${y + 16}" text-anchor="middle" fill="var(--bg)" font-size="12.5" opacity=".9">${esc(n.sub)}</text></g>`;
+  }
+  if (st) { const [tx, ty] = L.pos[st.at]; const yy = st.at === "cat" ? ty - L.catH / 2 : ty - L.nh / 2; out += `<g id="tok" style="transform:translate(${tx}px,${yy}px);transition:transform .6s ease"><circle r="13" fill="var(--pin)" stroke="#fff" stroke-width="3"/><text y="5" text-anchor="middle" fill="#fff" font-weight="800" font-size="13">${jstep + 1}</text></g>`; }
+  s.innerHTML = out;
+  s.querySelectorAll(".node").forEach(g => { const f = () => pick(g.dataset.k); g.onclick = f; g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f(); } }; });
+}
+function caption() {
+  const c = document.getElementById("cap"), J = JOURNEYS[jname];
+  if (picked) { const n = picked === "cat" ? {label:"Metadata catalogue",info:"Registers the meaning of the data in every service, records where and how faithfully each service implements it, and measures whether the data is fit for the decisions that rely on it.",ch:"catalogue"} : NODES[picked]; c.innerHTML = `<p><strong>${esc(n.label)}.</strong> ${esc(n.info)} <a href="#${n.ch}">Open the chapter</a></p>`; }
+  else if (jstep < 0) c.innerHTML = `<p>Press <strong>Play</strong> to follow ${esc(J.name.toLowerCase())} through the services one step at a time, or select any service to read what it does.</p>`;
+  else c.innerHTML = `<p><strong>Step ${jstep + 1} of ${J.steps.length}.</strong> ${esc(J.steps[jstep].t)}</p>`;
+  document.querySelectorAll("[data-j]").forEach(b => b.classList.toggle("on", b.dataset.j === jname));
+  const sb = document.getElementById("stepbtns");
+  sb.innerHTML = `<button id="bk" aria-label="Previous step" class="dot" ${jstep <= 0 ? "disabled" : ""}>‹</button><button id="pl">${jstep < 0 ? "Play" : jstep >= J.steps.length - 1 ? "Replay" : "Next step"}</button>`;
+  document.getElementById("bk").onclick = () => { picked = null; jstep = Math.max(0, jstep - 1); refresh(); };
+  document.getElementById("pl").onclick = () => { picked = null; jstep = jstep >= J.steps.length - 1 ? 0 : jstep + 1; refresh(); };
+}
+function pick(k) { picked = picked === k ? null : k; refresh(); }
+function refresh() { drawMap(); caption(); }
+
+const GROUPS = [["gen","Start here","Run it and meet the cast.",["getting-started"]],["app","Neighbourhood app","The team's working application.",["overview","the-record","working-across-teams","information-governance","fhir"]],["spr","Single Patient Record","The clinical picture and the person's voice.",["spr","patient-voice"]],["term","Terminology","Shared meaning as a service.",["terminology"]],["events","Event notifications","Being told, rather than looking.",["events"]],["cat","Metadata catalogue","Governed meaning, checked.",["catalogue"]],["gen","Reference","How it fits together.",["under-the-bonnet","glossary"]]];
+function home() {
+  const n = CH.filter(c => done[c.id]).length;
+  view.innerHTML = `<section class="band"><div class="wrap"><h1>A guided tour of the Neighbourhood Care proof of concept</h1>
+  <p class="lede">Six services that show how an integrated neighbourhood team could share one record across organisations, work with a Single Patient Record, and keep the meaning of its data governed and checked. Follow the map, then work through the chapters at your own pace.</p>
+  <div class="mapcard"><div class="mapbar"><strong>How the services work together</strong><span class="steps">${Object.entries(JOURNEYS).map(([k, j]) => `<button data-j="${k}">${esc(j.name)}</button>`).join("")}</span></div>
+  <div class="fig" id="mapfig"><svg id="map" role="img" aria-label="System map of the proof of concept"></svg></div>
+  <div class="mapfoot"><div id="cap" aria-live="polite"></div><div class="steps" id="stepbtns"></div></div></div></div></section>
+  <section class="band" style="padding-top:0"><div class="wrap"><h2>Chapters</h2><p>${n ? `${n} of ${CH.length} complete. ` : ""}Each chapter pairs annotated screenshots from the running application with the exact steps to try it yourself. Select a numbered marker, or its caption, to see what it points to; select a screenshot to enlarge it.</p>
+  <div class="chapters">${GROUPS.map(g => `<div class="svc" style="--c:var(--${g[0]})"><div><h3>${g[1]}</h3><p class="small">${g[2]}</p></div><div class="cards">${g[3].map(id => { const c = CH.find(x => x.id === id); return `<a class="card" href="#${id}">${done[id] ? '<span class="done" aria-label="complete">✓</span>' : ""}<b>${esc(c.title)}</b><span>${esc(c.intro.split(". ")[0])}.</span></a>`; }).join("")}</div></div>`).join("")}</div></div></section>`;
+  document.querySelectorAll("[data-j]").forEach(b => b.onclick = () => { jname = b.dataset.j; jstep = -1; picked = null; refresh(); });
+  refresh();
+  const ro = new ResizeObserver(drawMap); ro.observe(document.getElementById("mapfig"));
+}
+
+/* ---------- pins, legend and lightbox ---------- */
+const lb = document.getElementById("lb");
+let lbList = [], lbIdx = 0;
+function lbShow() { const name = lbList[lbIdx]; document.getElementById("lbt").textContent = URLS[name] || ""; document.getElementById("lbpic").innerHTML = `<img src="img/${name}.webp" alt="Enlarged screenshot">${pins(name)}`; }
+function hl(fig, i, on) { fig.querySelectorAll(`[data-i="${i}"]`).forEach(e => e.classList.toggle("hi", on)); }
+document.addEventListener("mouseover", e => { const t = e.target.closest(".pin,.legend li"); if (t) { const f = t.closest(".shot"); if (f) hl(f, t.dataset.i, true); } });
+document.addEventListener("mouseout", e => { const t = e.target.closest(".pin,.legend li"); if (t) { const f = t.closest(".shot"); if (f) hl(f, t.dataset.i, false); } });
+document.addEventListener("focusin", e => { const t = e.target.closest(".pin"); if (t) { const f = t.closest(".shot"); if (f) hl(f, t.dataset.i, true); } });
+document.addEventListener("focusout", e => { const t = e.target.closest(".pin"); if (t) { const f = t.closest(".shot"); if (f) hl(f, t.dataset.i, false); } });
+function openLb(fig) { lbList = [...document.querySelectorAll(".shot")].map(f => f.dataset.shot); lbIdx = lbList.indexOf(fig.dataset.shot); lbShow(); try { lb.showModal(); } catch (e) {} }
+document.addEventListener("click", e => {
+  const pin = e.target.closest(".shot .pin");
+  if (pin) { e.stopPropagation(); const f = pin.closest(".shot"); f.querySelectorAll(".hi").forEach(x => x.classList.remove("hi")); hl(f, pin.dataset.i, true); return; }
+  const pic = e.target.closest(".shot .pic"); if (pic) openLb(pic.closest(".shot"));
+});
+document.addEventListener("keydown", e => {
+  const pic = e.target.closest && e.target.closest(".shot .pic");
+  if (pic && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openLb(pic.closest(".shot")); }
+  if (lb.open && e.key === "ArrowRight") { lbIdx = (lbIdx + 1) % lbList.length; lbShow(); }
+  if (lb.open && e.key === "ArrowLeft") { lbIdx = (lbIdx - 1 + lbList.length) % lbList.length; lbShow(); }
+});
+document.getElementById("lbx").onclick = () => lb.close();
+document.getElementById("lbn").onclick = () => { lbIdx = (lbIdx + 1) % lbList.length; lbShow(); };
+document.getElementById("lbp").onclick = () => { lbIdx = (lbIdx - 1 + lbList.length) % lbList.length; lbShow(); };
+lb.addEventListener("click", e => { if (e.target === lb) lb.close(); });
+
+function route() {
+  const id = location.hash.slice(1);
+  if (CH.some(c => c.id === id)) chapter(id); else home();
+  window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", route);
+route();
+}
+</script>
+</body>
+</html>
