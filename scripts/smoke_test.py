@@ -65,11 +65,14 @@ for _ in range(20):
     if received:
         break
     time.sleep(1)
-check("admission event delivered and actioned", bool(received) and received["status"] == "Actioned",
+check("admission event delivered and assigned", bool(received) and received["status"] == "Assigned",
       received["action_taken"] if received else "not received within 20 seconds")
 post_form("spr", "/console/hospital-event", {"nhs": nhs, "event": "discharge"})
 
 conf = get("catalogue", "/api/conformance")
 check("catalogue reads the live database", conf["source"] == "Live neighbourhood database")
 check("catalogue finds no orphan bindings", not conf["schema"]["orphan_bindings"])
+check("catalogue assesses every decision context", len(conf["decisions"]) == 9,
+      ", ".join(f"{d['id']} {d['status']}" for d in conf["decisions"]))
+check("terminology reports content and operations", get("terminology", "/status")["release"] in ("2026.1", "2026.2"))
 print("All smoke tests passed.")

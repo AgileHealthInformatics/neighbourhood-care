@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "macros.html" import ds, oc, crit, bnd %}
+{% block title %}Dependencies{% endblock %}
+{% block content %}
+<h1>Dependencies</h1>
+<p class="muted" style="max-width:900px">Which technical operations each decision relies on. Navigate from a decision to the services and artefacts behind it, or from a failed service or changed mapping to every decision it could affect. M is mandatory, C conditional, D desirable: a dependency is only as strong as the weaker of the requirement and the dependency.</p>
+<section class="card flush"><table class="mx"><thead><tr><th>Decision context</th>{% for s in mx.services %}<th class="{{ 'down' if r.services[s].state in ('UNAVAILABLE', 'DEGRADED') }}"><a href="?service={{ s }}">{{ s }}</a><div class="small">{{ r.services[s].state|title|replace('_', ' ') }}</div></th>{% endfor %}<th>Now</th></tr></thead><tbody>
+{% for dc in C.DECISION_CONTEXTS %}<tr><td><a href="/contexts/{{ dc.id }}">{{ dc.name }}</a></td>{% for s in mx.services %}{% set v = mx.rows[dc.id].get(s) %}<td class="cell {{ v[0] if v else '' }}">{{ v[0]|upper if v else '–' }}</td>{% endfor %}<td>{{ ds(decision(dc.id).status) }}</td></tr>{% endfor %}
+</tbody></table></section>
+{% if service %}
+<section class="card"><h2>If {{ C.SERVICE_NAMES[service] }} fails</h2>
+{% for h in hits %}<h3><a href="/contexts/{{ h.dc.id }}">{{ h.dc.name }}</a> · {{ h.strength }} · now {{ ds(decision(h.dc.id).status) }}</h3>
+<ul class="small">{% for q, d in h.requirements %}<li>{{ q.id }} {{ crit(q.criticality) }} {{ q.text }}: <span class="mono">{{ d.operation }}</span> on {{ d.artefact }}. <em>{{ d.failure_consequence }}</em> Alternative: {{ d.alternative }}. Recovery: {{ d.recovery }}</li>{% endfor %}</ul>
+{% else %}<p class="muted">No decision depends on it.</p>{% endfor %}</section>
+{% endif %}
+<section class="card" id="change"><h2>Terminology change impact</h2>
+<p class="small">Current terminology release: <strong>{{ change.release or 'not established' }}</strong>. Concept map versions now: {% for k, v in change.versions.items() %}<span class="mono">{{ k.split('/')[1] }} {{ v or 'unknown' }}</span> {% endfor %}</p>
+<p class="small muted">Source information never changes. Derived mappings and classifications keep the version they were produced under and are reassessed rather than overwritten.</p>
+<table><thead><tr><th>Affected</th><th>What</th><th>Why</th></tr></thead><tbody>
+{% for a, v in change.invalid %}<tr><td>Assessment {{ a.id }}</td><td>{{ bnd(a.binding) }}</td><td class="small">{{ (v.broken + v.unknown)|join('; ') }}</td></tr>{% endfor %}
+{% for x in change.recs %}<tr><td>Adopted diagnosis</td><td class="small">{{ x.source }} (patient {{ x.patient_id }})</td><td class="small">{{ x.reasons }}</td></tr>{% endfor %}
+{% if change.cache.releases|length > 1 %}<tr><td>Cached evidence</td><td class="small">Entries from releases {{ change.cache.releases|join(', ') }}</td><td class="small">Evidence from an earlier release is not used for new operations.</td></tr>{% endif %}
+{% if not change.invalid and not change.recs %}<tr><td colspan="3" class="muted">No assessment, binding or adopted diagnosis is affected by the current release.</td></tr>{% endif %}
+</tbody></table>
+<p class="small">Requirements that depend on terminology operations: {% for dc, q in change.requirements %}<a href="/contexts/{{ dc.id }}">{{ dc.id }} {{ q.id }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p></section>
+<section class="card flush"><table><thead><tr><th>Dependency</th><th>Service</th><th>Operation and artefact</th><th>Strength</th><th>Version policy</th><th>Cache policy</th><th>Alternative</th></tr></thead><tbody>
+{% for d in C.DEPENDENCIES %}<tr><td class="mono small">{{ d.id }}</td><td>{{ d.service }}</td><td class="small">{{ d.operation }}<div class="muted">{{ d.artefact }}</div></td><td>{{ crit(d.strength) }}</td><td class="small">{{ d.version_policy }}</td><td class="small">{{ d.cache_policy }}</td><td class="small">{{ d.alternative }}</td></tr>{% endfor %}
+</tbody></table></section>
+{% endblock %}

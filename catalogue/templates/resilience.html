@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "macros.html" import ds %}
+{% block title %}Resilience{% endblock %}
+{% block content %}
+<h1>Resilience</h1>
+<p class="muted" style="max-width:900px">A service answering its health check has not shown that it holds the content or version a decision needs. This view separates infrastructure health, content availability, operation availability, version and the age of cached evidence, and shows which decisions remain supportable.</p>
+<div class="grid">
+<section class="card"><h2>Terminology service</h2><dl class="kv">
+<dt>Operating state</dt><dd><strong>{{ probe.state }}</strong> {{ probe.detail }}</dd>
+<dt>Infrastructure health</dt><dd>{{ 'Responding' if probe.health else 'Not responding' }}</dd>
+<dt>Content release</dt><dd>{{ probe.release or 'Not established' }}</dd>
+<dt>Live operation check</dt><dd>{{ probe.operation_check or 'Not run' }}</dd>
+<dt>Operations</dt><dd class="small">{% for op, st in (probe.operations or {}).items() %}{{ op }}: {{ st }}{{ ', ' if not loop.last }}{% else %}Not reported{% endfor %}</dd>
+</dl></section>
+<section class="card"><h2>Catalogue's cached terminology evidence</h2><dl class="kv">
+<dt>Entries</dt><dd>{{ cache.entries }}{% if cache.stale %} ({{ cache.stale }} beyond permitted age){% endif %}</dd>
+<dt>Releases held</dt><dd>{{ cache.releases|join(', ') or 'None' }}</dd>
+<dt>Last live success</dt><dd>{{ cache.last_live_ok or 'Never' }}</dd>
+<dt>Last failure</dt><dd>{{ cache.last_failure or 'None' }} {{ cache.last_failure_status or '' }}</dd>
+<dt>Permitted ages</dt><dd class="small">{% for op, s in cache.max_age_seconds.items() %}{{ op }} {{ s }}s{{ ', ' if not loop.last }}{% endfor %}</dd>
+</dl><p class="note">Cached evidence is used only when a live operation fails, only from the release last seen live, and only within its permitted age. Expired evidence can be displayed but never authorises a new operation.</p></section>
+</div>
+{% if down %}<section class="card"><h2>Decisions affected now</h2><ul>{% for k, hits in affected.items() %}{% for h in hits %}<li><a href="/contexts/{{ h.dc.id }}">{{ h.dc.name }}</a> ({{ h.strength }} dependency on {{ C.SERVICE_NAMES[k] }}): {{ ds(decision(h.dc.id).status) }}</li>{% endfor %}{% endfor %}</ul></section>{% endif %}
+<section class="card"><h2>Baseline, degraded and recovered runs</h2>
+<table><thead><tr><th>Run</th><th>Label</th><th>Terminology</th>{% for dc in C.DECISION_CONTEXTS %}<th title="{{ dc.name }}">{{ dc.id[-2:] }}</th>{% endfor %}</tr></thead><tbody>
+{% for h in history %}<tr><td class="small"><a href="/history?b={{ h.id }}">{{ h.run_at.strftime('%d %b %H:%M:%S') }}</a></td><td class="small">{{ h.label }}</td><td class="small">{{ h.terminology_state }} {{ h.terminology_release or '' }}</td>
+{% for dc in C.DECISION_CONTEXTS %}{% set st = h.decisions.get(dc.id, '') %}<td><span class="ds ds-{{ st|css }}" title="{{ st }}" style="font-size:.65rem;padding:.1rem .35rem">{{ {'Supported': 'S', 'Conditionally supported': 'C', 'Unsupported': 'U', 'Not assured': 'NA', 'Not applicable': '–'}.get(st, '?') }}</span></td>{% endfor %}</tr>{% endfor %}
+</tbody></table><p class="small muted">S supported · C conditionally supported · U unsupported · NA not assured · – not applicable.</p>
+<form method="post" action="/recheck" class="filters"><input type="hidden" name="next" value="/resilience"><label>Label<input name="label" placeholder="e.g. after terminology restored"></label><button class="btn">Run assessment now</button></form></section>
+{% endblock %}

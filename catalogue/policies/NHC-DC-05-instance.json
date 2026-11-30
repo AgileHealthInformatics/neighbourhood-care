@@ -1,0 +1,31 @@
+{
+  "policy": "NHC-DC-05-instance",
+  "version": "2.0.0",
+  "decision_context": "NHC-DC-05",
+  "decision": "Adopt one hospital diagnosis found in the SPR into the neighbourhood record",
+  "scope": "Individual decision instance",
+  "owner": "Riverside INT Data Governance Group",
+  "approved": "2026-11-29",
+  "note": "Demonstration policy. Managed in the metadata catalogue, distributed to the neighbourhood application as configuration and enforced there, so that adoption never depends on a synchronous call to the catalogue. The application records the policy version with every decision. Criticality classifications are proposed starting points and have not been clinically reviewed.",
+  "requirements": [
+    {"id": "I1", "criticality": "mandatory",
+     "text": "The diagnosis has a recognised national code: native SNOMED CT, or a mapping to SNOMED CT from the terminology service",
+     "failure_consequence": "The diagnosis cannot be interpreted outside the hospital, so it cannot change the cohort or risk."},
+    {"id": "I2", "criticality": "conditional",
+     "text": "The national code is native or an equivalent mapping",
+     "mitigation": "A practitioner reviews the original hospital code and display and confirms the national concept before adoption",
+     "failure_consequence": "A broader, narrower or inexact concept would enter the record as if it were the recorded one."},
+    {"id": "I3", "criticality": "mandatory",
+     "text": "A duplicate assessment against the neighbourhood record has completed and found no duplicate",
+     "failure_consequence": "The same condition could be counted twice, inflating the risk score."},
+    {"id": "I4", "criticality": "mandatory",
+     "text": "The priority condition group has been established by value set membership",
+     "failure_consequence": "No category can be assigned, and no default is permitted."},
+    {"id": "I5", "criticality": "mandatory",
+     "text": "Provenance is recorded: source organisation, source resource and original coding",
+     "failure_consequence": "The adopted condition could not be traced back to what the hospital recorded."},
+    {"id": "I6", "criticality": "mandatory",
+     "text": "All terminology evidence used is live, or cached within its permitted age from the current release",
+     "failure_consequence": "The decision would rest on expired or superseded semantic evidence."}
+  ]
+}

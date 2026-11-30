@@ -17,9 +17,9 @@ A proof of concept application for integrated neighbourhood teams (INTs) to mana
 
 ## Guided tour
 
-`docs/index.html` is a tutorial website for the proof of concept: an interactive map of how the services work together, twelve chapters of annotated screenshots with the exact steps to try each feature, and a glossary. Open it straight from the folder in any browser, or publish it with GitHub Pages (repository **Settings**, then **Pages**, deploy from the `main` branch and the `/docs` folder) at https://agilehealthinformatics.github.io/neighbourhood-care/.
+`docs/index.html` is a tutorial website for the proof of concept: an interactive map of how the services work together, sixteen chapters of annotated screenshots with the exact steps to try each feature, and a glossary. Chapters 13 to 16 cover semantic assurance, decision operability and semantic resilience. Every step in them is labelled as runtime evidence (a screenshot from the six running services), recorded runtime evidence (results of one reproducible scenario run, kept in `docs/evidence/scenario-results.json`, with the commands to repeat it) or an interactive illustration (computed in the browser to explain a rule, not connected to any running system). Open it straight from the folder in any browser, or publish it with GitHub Pages (repository **Settings**, then **Pages**, deploy from the `main` branch and the `/docs` folder) at https://agilehealthinformatics.github.io/neighbourhood-care/.
 
-To refresh the screenshots after changing the application, start a fresh stack (`docker compose down -v && docker compose up --build`), then run `python docs/tour-tools/capture.py` and `python docs/tour-tools/build.py`. The capture script needs Playwright, Pillow and httpx, and records where each numbered marker should sit by measuring the live page.
+To refresh the screenshots after changing the application, start a fresh stack (`docker compose down -v && docker compose up --build`), then run `python docs/tour-tools/capture.py` and `python docs/tour-tools/build.py`. The capture script drives the stack through a terminology outage (using the demonstration fault control), recovery and a terminology release change, and returns it to release 2026.1 at the end. To refresh the recorded evidence, run the resilience scenarios against a fresh stack and copy the results into `docs/evidence/` (see below). The capture script needs Playwright, Pillow and httpx, and records where each numbered marker should sit by measuring the live page.
 
 The published tour offers optional Google Analytics on the same terms as agilehealthinformatics.com, covered by its [privacy notice](https://agilehealthinformatics.com/privacy.html). Nothing is sent to Google unless a visitor accepts, and only at the GitHub Pages address; local copies never send analytics. `docs/assets/js/analytics.js` is an adapted copy of the main site's script and should be kept in step with it. Edit `docs/tour-tools/template.html` rather than `docs/index.html`, which `build.py` regenerates. `python docs/tour-tools/check_consent.py` checks the consent flow in a browser with every external request intercepted.
 
@@ -46,20 +46,28 @@ To check the running stack end to end, run the smoke test from another terminal 
 python scripts/smoke_test.py
 ```
 
-It checks that every service is healthy, then records a hospital admission in the SPR and confirms the event reaches the neighbourhood application and is turned into action.
+It checks that every service is healthy, then records a hospital admission in the SPR and confirms the event reaches the neighbourhood application and is assigned as a task.
+
+To check how the system behaves when terminology or events cannot be used, run the fourteen resilience scenarios (also standard library only). With `--docker` the script really stops and restarts the terminology and event containers; without it, set `SCENARIO_STOP_TERMINOLOGY`, `SCENARIO_START_TERMINOLOGY`, `SCENARIO_STOP_EVENTS` and `SCENARIO_START_EVENTS` to the commands for your environment, or it falls back to the demonstration fault control.
+
+```bash
+python scripts/resilience_scenarios.py --docker
+```
+
+It writes `scenario-results.json` and records a labelled catalogue assessment for each condition, which you can compare at http://localhost:8200/history.
 
 API documentation (OpenAPI) is at http://localhost:8000/docs, and at `/docs` on each of the other services.
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request. The first job runs the test suite. The second builds the Docker images, starts all six services with `docker compose up --wait`, runs `scripts/smoke_test.py` against them, and prints the logs if anything fails.
+`.github/workflows/ci.yml` runs on every push and pull request. The first job runs the test suite. The second builds the Docker images, starts all six services with `docker compose up --wait`, runs `scripts/smoke_test.py` and then `scripts/resilience_scenarios.py --docker` against them, keeps the scenario results as a build artefact, and prints the logs if anything fails.
 
 ### Without Docker
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest                                                                 # 58 tests, no services needed
+pytest                                                                 # 116 tests, no services needed
 PORT=8300 uvicorn terminology.main:app --port 8300 &                   # terminology service
 PORT=8100 uvicorn spr.main:app --port 8100 &                           # simulated SPR
 SPR_BASE_URL=http://127.0.0.1:8100 uvicorn app.main:app --reload       # uses SQLite: neighbourhood_care.db
@@ -67,6 +75,16 @@ uvicorn catalogue.main:app --port 8200 &                               # metadat
 ```
 
 The services find each other through environment variables (`TERMINOLOGY_BASE_URL`, `EVENTS_BASE_URL`, `SPR_BASE_URL`). Without them, terminology operations run in-process and no events are published, so each service also works on its own.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TERMINOLOGY_RELEASE` | `2026.1` | Terminology content release served at start-up (`2026.1` or `2026.2`) |
+| `TERMINOLOGY_DEMO_CONTROLS` | `0` (`1` in Docker) | Demonstration-only fault and release controls on the terminology service. Keep at 0 outside the synthetic environment |
+| `TERMINOLOGY_TIMEOUT` | `2` | Client timeout in seconds for terminology calls |
+| `TERMINOLOGY_CACHE_MAX_AGE`, `TERMINOLOGY_CACHE_MAX_AGE_<OP>` | unset: 1800 for translate, subsumes and classify, 3600 for validate, read and expand | Permitted age in seconds of cached terminology evidence, for every operation or for one |
+| `TERMINOLOGY_CIRCUIT_SECONDS` | `5` | How long clients stop calling an unresponsive terminology service before trying again |
+| `RECONCILE_INTERVAL` | `20` | Seconds between scheduled reassessments of pending reconciliations and overdue event tasks |
+| `EVENT_ACK_HOURS` | `24` | Hours before an unacknowledged event task is escalated |
 
 ## What it demonstrates
 
@@ -98,7 +116,9 @@ The integration demonstrates a division of responsibilities that the earlier ver
 
 **Provenance and semantic flags.** Every item shows its source (GP, ShCR, central pathology, central vaccination, patient). Because the SPR federates differently coded sources, it applies an illustrative ICD-10 to SNOMED CT map at query time and flags three kinds of problem: hospital diagnoses coded in ICD-10 that are probably duplicates of GP-recorded conditions (including non-equivalent mappings, such as I48.9 being broader than atrial fibrillation), hospital diagnoses not yet in the GP record, and local hospital codes with no national meaning. These are the semantic governance questions a federated SPR inherits, made visible.
 
-**Reconciliation.** Diagnoses present in the SPR but missing from the neighbourhood record are listed with an option to bring them in, which immediately updates the person's cohorts and risk score.
+**Reconciliation under a versioned policy.** Diagnoses present in the SPR but missing from the neighbourhood record are listed under "Hospital diagnoses to reconcile", each assessed individually under policy `NHC-DC-05-instance v2.0.0` (see below). Adoption updates the person's cohorts and risk score only when the policy allows it, and the server retrieves the source diagnosis from the SPR itself rather than accepting a code from the browser.
+
+**Degraded mode.** If the terminology service cannot be used, the SPR still returns every original record with its code, code system, source and display. It never appends an unvalidated coding: mappings travel in a `semantic-mapping` extension (target, equivalence, concept map and version, release, whether the evidence was live or cached), duplicate assessment in a `semantic-assessment` extension (none found, possible duplicate, unknown, not assessable, not required), and local semantic assessment flags say what could not be established. A failed operation is never reported as a negative result.
 
 **Care plan publication and the patient's voice.** Saving a care plan publishes it to the SPR as a FHIR CarePlan with contained Goals, versioned by the SPR. The person can open their record in the simulated patient view and add to "what matters to me" in their own words. The next time a professional opens the record, the contribution appears with an option to adopt it into the plan, which republishes it. Patient contributions are preserved by the SPR across professional updates. The overview shows how many agreed plans are visible through the SPR.
 
@@ -136,11 +156,15 @@ The `catalogue` service is a registry in the ISO/IEC 11179 tradition, influenced
 
 | Page | Purpose |
 | --- | --- |
-| `/` | Counts by layer and status, fidelity summary, decision contexts at a glance |
+| `/` | Infrastructure operating state, decision operability by context, binding assurance on three dimensions (no aggregate score) |
+| `/assurance`, `/bindings/{id}` | Binding assurance register; one binding with its declaration, assessments, evidence and reviews |
+| `/reviews` | Review queue with separation of duties |
+| `/dependencies`, `/resilience` | Service dependencies, impact matrix and terminology change impact; operating state, cached evidence and decisions affected now |
+| `/history` | Every assessment run, with comparison of any two |
 | `/elements`, `/elements/{id}` | Search and full registration detail, sibling representations, derivations, bindings with conformance, decisions and issues |
 | `/concepts` | The meaning layer: object classes and data element concepts with their representations |
 | `/value-domains`, `/value-maps/{id}` | Representations, permissible values and maps with equivalence |
-| `/contexts` | Decision contexts with measured fitness-for-purpose |
+| `/contexts` | Decision contexts with requirement outcomes, criticality and decision status |
 | `/alignment` | Matrix of data elements against systems, showing fidelity |
 | `/conformance`, `/issues` | Engine results and the issues register; re-run on demand |
 | `/exports`, `/api/...` | JSON, CSV and Sparx EA exports; JSON API |
@@ -159,7 +183,7 @@ What uses it:
 * the **neighbourhood application** places a reconciled diagnosis in its condition group by value set membership;
 * the **metadata catalogue** checks that every SNOMED CT, ICD-10 and LOINC value exists, and records the terminology resources as implementations.
 
-Mapping the local "frailty syndrome" code lifted the share of SPR conditions carrying a national code from 94.1% to 96.3%, which moved one decision context in the catalogue from unmet to met.
+Every operation returns a typed result to the client (success, unavailable, timeout, invalid response, version mismatch, stale cache, unsupported), so a caller can tell "the terminology said no" from "the terminology could not be asked". Two illustrative releases are held: in 2026.2 the subset gains two concepts and a new version, and the local concept map moves to version 2.0.0, downgrading the frailty mapping to inexact and adding a mapping for a mechanical fall. `/healthz` reports only that the process is running; `/status` reports the release, artefact versions and whether each operation is available. Every FHIR response carries an `X-Terminology-Release` header. With `TERMINOLOGY_DEMO_CONTROLS=1`, the **Release and faults** page (`/demo`) can make any operation fail with HTTP 500 or 503, time out or return malformed content, and can switch release.
 
 ![Terminology service lookup](docs/screenshots/term_lookup.png)
 
@@ -184,6 +208,36 @@ It deliberately does not fetch clinical detail with system credentials. Practiti
 
 ![Event notifications in the neighbourhood application](docs/screenshots/app_events.png)
 
+## Semantic assurance, decision operability and resilience
+
+This iteration asks three questions of the architecture: who assures that a binding means what it claims, whether a decision is supported when some of its requirements pass and others do not, and what happens to meaning when the terminology service cannot be used or changes. It keeps the six services and adds no infrastructure: assessment history and reviews are kept in the catalogue's own tables in the same PostgreSQL database.
+
+**Binding assurance on three dimensions.** Each of the 226 bindings now has a stable identifier (NHC-BND-0001 onwards) and three separate properties. *Declared fidelity* is the author's claim; a binding with none is *unassessed*, never exact by default. *Verification* records what the evidence establishes (supported, contradicted, inconclusive, not tested), and only semantic methods such as definition comparison, terminology analysis, round-trip testing and clinical scenario review can support a claim; schema inspection and value-domain validation are recorded as technical evidence and never count on their own. *Review* records who has scrutinised the evidence (unreviewed, self-reviewed, peer-reviewed, independently reviewed). Fourteen assessments cover ten priority bindings. A contradicted claim, such as exact for sex exported as administrative gender, is recorded beside the declaration without overwriting it. Each assessment states what it does not establish and the conditions under which it stays valid, and becomes invalid when an artefact it relied on changes.
+
+**Separation of duties, honestly labelled.** The review workflow refuses a review by the assessor or by the steward who declared the fidelity. All five assurance participants are synthetic users, so a review is recorded as peer review at most; independent review requires a named external reviewer who is not simulated, and none has taken part.
+
+**Non-compensatory decisions.** Each of the 39 requirements in the nine decision contexts has a criticality (mandatory, conditional with an authorised alternative, or desirable), a scope, a method, the services and bindings it depends on and a failure consequence. Each assessment produces an outcome: PASS, FAIL, UNKNOWN, NOT ASSESSED, NOT APPLICABLE, STALE, UNAVAILABLE or ASSESSMENT ERROR. The decision engine (`catalogue/decision_engine.py`) derives a status from the outcomes: a failed mandatory requirement makes a decision Unsupported however many others pass; missing, stale or unavailable mandatory evidence makes it Not assured; a failed conditional requirement with an authorised alternative makes it Conditionally supported. Thresholds are compared on unrounded values, and instances whose status is unknown count neither as passes nor as failures. The overview no longer shows a count of requirements met. Supported means supported against the registered demonstration requirements; it is not a clinical safety assessment, and the criticality classifications have not been clinically reviewed.
+
+**Individual decisions under a versioned policy.** Caseload coding coverage does not establish that a particular diagnosis can be interpreted. The policy `catalogue/policies/NHC-DC-05-instance.json` (version 2.0.0) is managed in the catalogue, distributed to the neighbourhood application as configuration and enforced there, so adoption never depends on a synchronous call to the catalogue. Each reconciliation is recorded with its source, original coding, proposed national code, mapping equivalence and artefact, evidence source, duplicate assessment, terminology release, decision status, policy version and who decided. The catalogue checks that the policy enforced is the one registered and that adoptions followed it.
+
+**Event accountability.** An event now moves through Received, Assigned, Acknowledged and Completed (with a recorded outcome), or Escalated when nobody acknowledges it within `EVENT_ACK_HOURS`. The catalogue measures each step separately.
+
+**Semantic resilience.** The principle is that the absence of semantic evidence is never evidence of semantic absence. The shared terminology client caches evidence by release and operation, and uses it only when a live call fails, only from the release last seen live, and only within a permitted age; expired evidence can be shown but never authorises a new operation. A short circuit breaker stops every request waiting for a timeout. In the application, a diagnosis that cannot be interpreted is recorded as pending reconciliation, the risk assessment is marked potentially incomplete, and pending reconciliations are reassessed on a schedule and when the service returns. The catalogue's twelve registered service dependencies (NHC-DEP-01 to 12) show which decisions are affected by losing which service, and a terminology release change invalidates the assessments and flags the adopted diagnoses derived under the earlier version rather than rewriting them.
+
+**Scenarios.** `scripts/resilience_scenarios.py` runs fourteen scenarios (SR-01 to SR-14): baseline; each terminology operation failing with HTTP 500, a timeout, unavailability or malformed content; the service stopped with empty and with compatible caches; cached evidence expiring; a new hospital diagnosis arriving during the outage; recovery; a concept map version change; the catalogue losing terminology and event access; and the SPR returning unassessed conditions. All fourteen behave as expected against the running stack with real interruption.
+
+| Catalogue API | Purpose |
+| --- | --- |
+| `GET /api/bindings/{id}`, `GET /api/assessments` | Binding assurance and assessments |
+| `GET`, `POST /api/reviews` | Reviews, with separation of duties |
+| `GET /api/decisions/{id}/assessment` | One decision's requirement outcomes and status |
+| `GET /api/decisions/NHC-DC-05/policy` | The instance policy distributed to the application |
+| `GET /api/dependencies`, `GET /api/dependencies/impact` | Dependencies and the impact matrix |
+| `GET /api/assessments/history`, `POST /api/assessments/run` | Assessment history; a labelled run |
+| `GET /api/resilience/status`, `GET /api/terminology/change-impact` | Operating state and cached evidence; what a release change invalidated |
+
+**Changed test expectations.** Three earlier tests changed deliberately, with comments in the tests. Terminology client operations return a typed result rather than a bare value. An event that creates a task is Assigned, not Actioned. Adoption from the SPR takes the SPR resource identifier and is refused (HTTP 400) if the browser submits a code and display instead.
+
 ## Suggested walkthrough
 
 1. Sign in as **Jo Pennington** (Neighbourhood care co-ordinator, SPoA). Review the overview: care plan coverage against the ambition, cohorts, risk tiers and workload across teams.
@@ -197,7 +251,7 @@ It deliberately does not fetch clinical detail with system credentials. Practiti
 To demonstrate the SPR integration:
 
 8. As **Jo Pennington**, press **Publish agreed plans to SPR** on the overview, then open the SPR console at http://localhost:8100 to see the contributions and access log.
-9. Open a record with a recent hospital admission. In the **From the Single Patient Record** panel, note the source badges, a possible duplicate coded in ICD-10, a local hospital code that cannot be interpreted, and a diagnosis listed under "In the SPR but not in the neighbourhood record". Add it, and watch the risk score change.
+9. Open a record with a recent hospital admission. In the **From the Single Patient Record** panel, note the source badges, a possible duplicate coded in ICD-10 and a local hospital code. Under **Hospital diagnoses to reconcile**, open **Requirements and outcomes** for a diagnosis, adopt it, and watch the risk score change.
 10. Press **Open the person's view** near the top of the **From the Single Patient Record** panel (it opens the SPR's patient view in a new tab). As the patient, type something under "Tell your care team what matters to you now" and press **Share with my care team**. Return to the record's tab and refresh it: the contribution appears at the top of the care plan with **Adopt into the plan**. If the person has no plan yet, adopting starts one.
 11. Switch to **Dee Harper** (social prescribing) and open a record: the SPR panel now shows only what the support tier permits, and says what was withheld.
 
@@ -206,7 +260,7 @@ To explore the metadata catalogue (http://localhost:8200, also linked from the f
 12. On **Concepts**, find "Person: frailty status" and "Condition: diagnosis": each concept has several registered representations.
 13. Open **Person: frailty, eFI category**: superseded, still bound in the neighbourhood database, with the successor it should be replaced by.
 14. Open **Alignment** with "only elements in two or more systems" ticked to see where meaning survives exchange and where it degrades.
-15. Open **Decision contexts**, then **Reconciliation of hospital diagnoses**: the SPR's local hospital codes and probable duplicates make the data unfit for that decision, measured.
+15. Open **Decision contexts**, then **Reconciliation of hospital diagnoses**: it is unsupported because a mandatory requirement fails, however many others pass. Below the requirements is the instance policy the application enforces and the decisions it has recorded.
 16. Publish care plans in the app, then **Re-run checks** on the Conformance page and watch the care plan coverage context change.
 
 To see the terminology and event services at work:
@@ -215,7 +269,13 @@ To see the terminology and event services at work:
 18. On the SPR console, use **Simulate a hospital event** to admit someone on the caseload. Open the event service (http://localhost:8400) to see the event, its delivery, and the filtering object that was removed before delivery.
 19. In the app, open **Events**: the admission has become a task for the lead professional and an MDT listing. Open the person's record to see the admission in the SPR panel. Discharge them from the SPR console and watch the follow-up task arrive.
 20. In the person's own view on the SPR, add to "what matters to me". A review task appears for their lead professional.
-21. In the catalogue, re-run checks and open **Responding to hospital admission and discharge** to see the new decision context measured from the live events.
+21. Switch to the lead professional, open **Tasks**, **Assigned to me**, acknowledge the admission task and complete it with an outcome. In the catalogue, re-run checks and open **Responding to hospital admission and discharge** to see each step of the lifecycle measured.
+
+To explore semantic assurance and resilience:
+
+22. In the catalogue, open **Semantic assurance**, filter to declared exact with no supporting verification, then open **NHC-BND-0018**: approximate, verified, peer-reviewed, with a contradicted exact claim beside it. On the **Review queue**, try to review an assessment as its own assessor.
+23. Run `docker compose stop terminology`. Open Irene Fletcher's record: the SPR data is still there with its original coding, interpretation is marked as not established, and adoption is deferred. Open the SPR console and the catalogue's **Resilience** page, then run `docker compose start terminology` and watch pending reconciliations become ready for review.
+24. On the terminology service's **Release and faults** page, switch to release 2026.2. Re-open the record of someone whose frailty diagnosis was adopted: reassessment required. In the catalogue, compare the last two runs on **History** and read the terminology change impact on **Dependencies**.
 
 ## Architecture
 
@@ -246,7 +306,13 @@ and validates codes against terminology
 | `scripts/smoke_test.py` | End-to-end check of the running stack, also run in CI |
 | `catalogue/` | Metadata catalogue: metamodel (`model.py`), registered content (`content.py`), conformance engine (`checks.py`), web UI and exports (`main.py`) |
 | `app/seed.py` | Synthetic neighbourhood, ten teams, 44 people, plans, referrals, tasks, contacts and MDTs |
-| `tests/` | End-to-end tests including access control, break-glass, referral flow and FHIR output |
+| `app/reconciliation.py` | Enforcement of the instance reconciliation policy, reassessment and release-change checks |
+| `catalogue/decision_engine.py` | Non-compensatory decision rules: outcomes, criticality and decision status |
+| `catalogue/assurance.py`, `catalogue/assurance_content.py` | Binding assurance, evidence, assessments, simulated participants, reviews and assessment history |
+| `catalogue/policies/` | Versioned decision policies distributed to the application |
+| `scripts/resilience_scenarios.py` | The fourteen resilience scenarios, with real service interruption, also run in CI |
+| `docs/evidence/` | Recorded scenario results used by the guided tour |
+| `tests/` | 116 tests including access control, break-glass, referral flow, FHIR output, the decision engine, binding assurance, reconciliation, resilience and versioning |
 
 The Person sits at the centre of the model, with teams related to the person through time-bounded involvements rather than owning the person. This mirrors the shift the framework describes from organisational ownership to shared responsibility for a population.
 
@@ -264,6 +330,8 @@ This is a demonstration of the concepts, not a candidate system. In particular:
 * The event service delivers by webhook with a shared token, not by the queue or mailbox channels and signed identities a national service would use; publisher approval is configuration, not a workflow.
 * The metadata catalogue's content is authored in code rather than through a registration workflow with review and approval; its SPR checks use the SPR's base synthetic content rather than querying the running SPR; and references to national standards are by name, not by live link to the NHS Data Model and Dictionary or a terminology server.
 * The simulated SPR regenerates its synthetic base record on start-up (only what it receives, such as care plans and hospital events, is persisted), takes identity and relationship from request headers rather than signed tokens, uses an illustrative concept map rather than the published ICD-10 to SNOMED CT map, and is not a model of the national SPR's actual architecture, data scope or governance.
+* Every assurance participant is a synthetic user, so no assessment is independently reviewed. The criticality of each requirement and the instance reconciliation policy are proposed starting points that have not been clinically reviewed, and Supported means supported against the registered demonstration requirements only.
+* The terminology fault and release controls are demonstration functionality, enabled only in the synthetic environment. The two terminology releases and their changes are illustrative.
 * No clinical safety case (DCB0129/DCB0160), DSPT, accessibility audit or penetration test has been undertaken.
 
 ## Licence and data

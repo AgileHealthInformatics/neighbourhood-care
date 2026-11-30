@@ -10,13 +10,15 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from . import checks
+from . import assurance, checks
+from . import assurance_content as AC
 from . import content as C
-from .model import EQUIVALENCE, FIDELITY, LAYERS, STATUSES
+from . import decision_engine as D
+from .model import ASSURANCE_ROLES, CRITICALITIES, EQUIVALENCE, EVIDENCE_TYPES, FIDELITY, LAYERS, REVIEW, STATUSES, VERIFICATION
 
 STATE: dict = {"report": None}
 
@@ -44,8 +46,12 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title=C.REGISTRY_NAME, version="0.1.0", lifespan=lifespan,
               description="ISO/IEC 11179-style metadata registry for the neighbourhood application and the simulated SPR.")
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
-templates.env.globals.update(ELS=ELS, VDS=VDS, DECS=DECS, OCS=OCS, IMPLS=IMPLS, VMS=VMS, DCS=DCS, C=C,
-                             FIDELITY=FIDELITY, LAYERS=LAYERS, STATUSES=STATUSES, EQUIVALENCE=EQUIVALENCE)
+templates.env.globals.update(ELS=ELS, VDS=VDS, DECS=DECS, OCS=OCS, IMPLS=IMPLS, VMS=VMS, DCS=DCS, C=C, D=D, AC=AC,
+                             FIDELITY=FIDELITY, LAYERS=LAYERS, STATUSES=STATUSES, EQUIVALENCE=EQUIVALENCE,
+                             VERIFICATION=VERIFICATION, REVIEW=REVIEW, EVIDENCE_TYPES=EVIDENCE_TYPES,
+                             ASSURANCE_ROLES=ASSURANCE_ROLES, CRITICALITIES=CRITICALITIES,
+                             BINDINGS=assurance.BINDINGS)
+templates.env.filters["css"] = D.css
 
 
 def render(request: Request, name: str, **ctx):
@@ -74,16 +80,63 @@ def healthz():
     return {"status": "ok", "elements": len(C.DATA_ELEMENTS)}
 
 
+def decision(cid: str) -> dict:
+    return next(d for d in report().decisions if d["id"] == cid)
+
+
+def impact(service: str) -> list[dict]:
+    """Decisions and requirements that depend on a service, strongest dependency first."""
+    out = []
+    for dc in C.DECISION_CONTEXTS:
+        hits = []
+        for q in dc.requirements:
+            for dep in q.services:
+                d = C.DEP.get(dep)
+                if d and d.service == service:
+                    hits.append((q, d))
+        if hits:
+            strength = min((d.strength for _, d in hits), key=CRITICALITIES.index)
+            out.append({"dc": dc, "requirements": hits, "strength": strength})
+    return sorted(out, key=lambda x: CRITICALITIES.index(x["strength"]))
+
+
+def matrix() -> dict:
+    services = list(C.SERVICE_NAMES)
+    rows = {}
+    for dc in C.DECISION_CONTEXTS:
+        cells = {}
+        for q in dc.requirements:
+            for dep in q.services:
+                d = C.DEP.get(dep)
+                if d:
+                    # a dependency is only as strong as the weaker of the requirement and the dependency
+                    s_ = max(q.criticality, d.strength, key=CRITICALITIES.index)
+                    if d.service not in cells or CRITICALITIES.index(s_) < CRITICALITIES.index(cells[d.service]):
+                        cells[d.service] = s_
+        rows[dc.id] = cells
+    return {"services": services, "rows": rows}
+
+
+def assurance_summary() -> dict:
+    reviews = assurance.all_reviews()
+    versions = assurance._versions_now()
+    rows = [assurance.binding_assurance(bid, reviews, versions) for bid in assurance.BINDINGS]
+    tally = lambda key: {k: sum(1 for r in rows if r[key] == k) for k in dict.fromkeys(r[key] for r in rows)}
+    return {"rows": rows, "declared": tally("declared"), "verification": tally("verification"), "review": tally("review"),
+            "unverified_exact": [r for r in rows if r["unverified_exact"]], "invalidated": [r for r in rows if r["invalidated"]],
+            "reviews": reviews, "versions": versions}
+
+
+templates.env.globals.update(decision=decision, impact=impact)
+
+
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def home(request: Request):
     r = report()
-    matrix = {(l, s): 0 for l in LAYERS for s in STATUSES}
-    for e in C.DATA_ELEMENTS:
-        matrix[(e.layer, e.status)] += 1
-    fidelity = {f: sum(1 for e in C.DATA_ELEMENTS for b in e.bindings if b.fidelity == f) for f in FIDELITY}
-    measured = [q for q in r.requirements if q.met is not None]
-    return render(request, "home.html", active="home", matrix=matrix, fidelity=fidelity,
-                  req_met=sum(1 for q in measured if q.met), req_total=len(measured))
+    down = [k for k, v in r.services.items() if v.get("state") in ("UNAVAILABLE", "DEGRADED")]
+    affected = {k: impact(k) for k in down}
+    a = assurance_summary()
+    return render(request, "home.html", active="home", down=down, affected=affected, a=a, history=assurance.runs(6))
 
 
 @app.get("/elements", response_class=HTMLResponse, include_in_schema=False)
@@ -163,7 +216,118 @@ def contexts(request: Request):
 def context(cid: str, request: Request):
     if cid not in DCS:
         raise HTTPException(404)
-    return render(request, "context.html", active="contexts", dc=DCS[cid])
+    policy = _policy() if cid == "NHC-DC-05" else None
+    recs = _reconciliations() if cid == "NHC-DC-05" else []
+    return render(request, "context.html", active="contexts", dc=DCS[cid], d=decision(cid), policy=policy, recs=recs)
+
+
+def _policy() -> dict:
+    return json.loads((Path(__file__).parent / "policies" / "NHC-DC-05-instance.json").read_text())
+
+
+def _reconciliations() -> list[dict]:
+    """Instance-level decisions recorded by the neighbourhood application (read from its database)."""
+    try:
+        from sqlalchemy import select
+        from app import models as m
+        session, _, engine = checks._ncc_session()
+        try:
+            return [{"patient_id": x.patient_id, "source": f"{x.source_display} ({x.source_code})", "status": x.status,
+                     "decision": x.decision_status, "release": x.terminology_release, "policy": x.policy_version,
+                     "reasons": x.reasons, "assessed_at": x.assessed_at}
+                    for x in session.scalars(select(m.ConditionReconciliation).order_by(m.ConditionReconciliation.id.desc()))]
+        finally:
+            session.close()
+            engine.dispose()
+    except Exception:
+        return []
+
+
+# --------------------------------------------------------------------------- semantic assurance
+
+@app.get("/assurance", response_class=HTMLResponse, include_in_schema=False)
+def assurance_page(request: Request, impl: str = "", declared: str = "", verification: str = "", review: str = "",
+                   priority: str = "", unverified_exact: str = ""):
+    a = assurance_summary()
+    rows = [r for r in a["rows"] if (not impl or r["binding"].impl == impl) and (not declared or r["declared"] == declared)
+            and (not verification or r["verification"] == verification) and (not review or r["review"] == review)
+            and (not priority or r["binding"].id in AC.PRIORITY_BINDINGS)
+            and (not unverified_exact or r["unverified_exact"])]
+    return render(request, "assurance.html", active="assurance", a=a, rows=rows,
+                  f={"impl": impl, "declared": declared, "verification": verification, "review": review,
+                     "priority": priority, "unverified_exact": unverified_exact})
+
+
+@app.get("/bindings/{bid}", response_class=HTMLResponse, include_in_schema=False)
+def binding_page(bid: str, request: Request):
+    if bid not in assurance.BINDINGS:
+        raise HTTPException(404, "Unknown binding")
+    ba = assurance.binding_assurance(bid)
+    check = next((x for x in report().bindings if x.bid == bid), None)
+    deps = [(dc, q) for dc in C.DECISION_CONTEXTS for q in dc.requirements if bid in q.bindings]
+    issues = [i for i in report().issues if ba["element"].id in i["elements"]]
+    return render(request, "binding.html", active="assurance", ba=ba, check=check, deps=deps, issues=issues,
+                  reviews=[x for x in assurance.all_reviews() if x["assessment"] in {r["a"].id for r in ba["assessments"]}])
+
+
+@app.get("/reviews", response_class=HTMLResponse, include_in_schema=False)
+def reviews_page(request: Request):
+    reviews = assurance.all_reviews()
+    queue = []
+    for a in AC.ASSESSMENTS:
+        st = assurance.review_status(a.id, reviews)
+        mine = [r for r in reviews if r["assessment"] == a.id]
+        contested = a.outcome in ("contradicted", "inconclusive") or any(r["decision"] in ("challenge", "reject") for r in mine)
+        if st in ("unreviewed", "self-reviewed") or contested:
+            queue.append({"a": a, "status": st, "contested": contested, "reviews": mine})
+    return render(request, "reviews.html", active="reviews", queue=queue, reviews=reviews)
+
+
+@app.post("/reviews", include_in_schema=False)
+def review_post(assessment: str = Form(...), reviewer: str = Form(...), decision: str = Form(...), comment: str = Form("")):
+    ok, msg = assurance.add_review(assessment, reviewer, decision, comment)
+    return RedirectResponse(f"/reviews?msg={msg}", status_code=303)
+
+
+# --------------------------------------------------------------------------- dependencies and resilience
+
+@app.get("/dependencies", response_class=HTMLResponse, include_in_schema=False)
+def dependencies_page(request: Request, service: str = ""):
+    return render(request, "dependencies.html", active="dependencies", mx=matrix(), service=service,
+                  hits=impact(service) if service else [], change=change_impact())
+
+
+def change_impact() -> dict:
+    """Terminology version change impact: assessments, bindings, adopted diagnoses and requirements affected."""
+    versions = assurance._versions_now()
+    invalid = [(a, assurance.validity(a.id, versions)) for a in AC.ASSESSMENTS if a.validity_conditions]
+    invalid = [(a, v) for a, v in invalid if v["state"] != "valid"]
+    recs = [r for r in _reconciliations() if r["status"] == "Reassessment required"]
+    from terminology import client as terminology
+    cache = terminology.cache_stats()
+    reqs = [(dc, q) for dc in C.DECISION_CONTEXTS for q in dc.requirements
+            if any(C.DEP[d].service == "TERM" for d in q.services if d in C.DEP)]
+    return {"versions": versions, "invalid": invalid, "recs": recs, "cache": cache, "requirements": reqs,
+            "release": report().services.get("TERM", {}).get("release")}
+
+
+@app.get("/resilience", response_class=HTMLResponse, include_in_schema=False)
+def resilience_page(request: Request):
+    from terminology import client as terminology
+    r = report()
+    down = [k for k, v in r.services.items() if v.get("state") in ("UNAVAILABLE", "DEGRADED")]
+    return render(request, "resilience.html", active="resilience", probe=terminology.probe(),
+                  cache=terminology.cache_stats(), down=down, affected={k: impact(k) for k in down},
+                  history=assurance.runs(20))
+
+
+@app.get("/history", response_class=HTMLResponse, include_in_schema=False)
+def history_page(request: Request, a: int = 0, b: int = 0):
+    runs = assurance.runs(100)
+    ra, rb = (assurance.get_run(a) if a else None), (assurance.get_run(b) if b else None)
+    if not ra and len(runs) > 1:
+        ra, rb = runs[1], runs[0]
+    return render(request, "history.html", active="history", runs=runs, ra=ra, rb=rb)
 
 
 @app.get("/alignment", response_class=HTMLResponse, include_in_schema=False)
@@ -191,9 +355,11 @@ def conformance(request: Request, status: str = "", impl: str = ""):
 
 
 @app.post("/recheck", include_in_schema=False)
-def recheck():
-    STATE["report"] = checks.run()
-    return RedirectResponse("/conformance?msg=Conformance+checks+re-run", status_code=303)
+async def recheck(request: Request):
+    form = await request.form()
+    STATE["report"] = checks.run(label=str(form.get("label", "")))
+    nxt = str(form.get("next", "/conformance"))
+    return RedirectResponse(f"{nxt}?msg=Assessment+re-run+and+recorded+in+the+history", status_code=303)
 
 
 @app.get("/issues", response_class=HTMLResponse, include_in_schema=False)
@@ -223,8 +389,9 @@ def _report_dict() -> dict:
     return {
         "run_at": r.run_at.isoformat(), "source": r.source, "counts": r.counts, "schema": r.schema,
         "bindings": [{**asdict(b), "status": b.status, "completeness": b.completeness} for b in r.bindings],
-        "requirements": [{**asdict(q), "pct": q.pct, "met": q.met} for q in r.requirements],
-        "issues": r.issues,
+        "requirements": [{**asdict(q), "pct": q.pct, "value": q.value} for q in r.requirements],
+        "decisions": r.decisions, "services": r.services, "errors": r.errors, "issues": r.issues,
+        "note": D.SAFETY_NOTE,
     }
 
 
@@ -315,3 +482,128 @@ def api_element(eid: str):
 @app.get("/api/conformance", tags=["API"])
 def api_conformance():
     return JSONResponse(_report_dict())
+
+
+# --------------------------------------------------------------------------- assurance APIs
+
+def _binding_json(bid: str) -> dict:
+    ba = assurance.binding_assurance(bid)
+    b, e = ba["binding"], ba["element"]
+    return {"id": b.id, "version": b.version, "data_element": e.id, "data_element_name": e.name, "implementation": b.impl,
+            "path": b.path, "declared_fidelity": b.fidelity, "verification": ba["verification"], "review": ba["review"],
+            "unverified_exact_claim": ba["unverified_exact"], "note": b.note, "rationale": b.rationale}
+
+
+@app.get("/api/bindings/{bid}", tags=["Assurance API"])
+def api_binding(bid: str):
+    if bid not in assurance.BINDINGS:
+        raise HTTPException(404, "Unknown binding")
+    return _binding_json(bid)
+
+
+@app.get("/api/bindings/{bid}/assessments", tags=["Assurance API"])
+def api_binding_assessments(bid: str):
+    if bid not in assurance.BINDINGS:
+        raise HTTPException(404, "Unknown binding")
+    ba = assurance.binding_assurance(bid)
+    return {"binding": _binding_json(bid), "assessments": [
+        {**asdict(r["a"]), "review_status": r["review"], "validity": r["validity"], "semantic_method": r["semantic"],
+         "evidence_records": [asdict(AC.EV[x]) for x in r["a"].evidence if x in AC.EV]} for r in ba["assessments"]]}
+
+
+@app.post("/api/bindings/{bid}/reviews", tags=["Assurance API"])
+async def api_binding_review(bid: str, request: Request):
+    """Register a review in the demonstration workflow: {"assessment", "reviewer", "decision", "comment"}."""
+    body = await request.json()
+    a = AC.AS.get(body.get("assessment", ""))
+    if not a or a.binding != bid:
+        raise HTTPException(400, "The assessment does not belong to this binding")
+    ok, msg = assurance.add_review(a.id, body.get("reviewer", ""), body.get("decision", ""), body.get("comment", ""))
+    return JSONResponse({"ok": ok, "message": msg}, status_code=200 if ok else 400)
+
+
+@app.get("/api/decisions/{cid}/assessment", tags=["Assurance API"])
+def api_decision(cid: str):
+    if cid not in DCS:
+        raise HTTPException(404, "Unknown decision context")
+    r = report()
+    return {"decision": decision(cid), "run_at": r.run_at.isoformat(), "note": D.SAFETY_NOTE,
+            "requirements": [{**asdict(q), "value": q.value} for q in r.requirements if q.context == cid]}
+
+
+@app.get("/api/decisions/{cid}/dependencies", tags=["Assurance API"])
+def api_decision_dependencies(cid: str):
+    if cid not in DCS:
+        raise HTTPException(404, "Unknown decision context")
+    dc = DCS[cid]
+    return {"decision_context": cid, "requirements": [
+        {"id": q.id, "criticality": q.criticality, "bindings": q.bindings, "data_elements": q.elements,
+         "services": [asdict(C.DEP[d]) for d in q.services if d in C.DEP]} for q in dc.requirements]}
+
+
+@app.get("/api/decisions/NHC-DC-05/policy", tags=["Assurance API"])
+def api_policy():
+    """The versioned instance policy distributed to the neighbourhood application."""
+    return _policy()
+
+
+@app.get("/api/dependencies/impact", tags=["Assurance API"])
+def api_impact(service: str):
+    return [{"decision_context": h["dc"].id, "name": h["dc"].name, "strength": h["strength"],
+             "current_status": decision(h["dc"].id)["status"],
+             "requirements": [{"id": q.id, "text": q.text, "criticality": q.criticality, "dependency": d.id,
+                               "operation": d.operation, "artefact": d.artefact, "failure_consequence": d.failure_consequence}
+                              for q, d in h["requirements"]]} for h in impact(service)]
+
+
+@app.get("/api/assessments/history", tags=["Assurance API"])
+def api_history(limit: int = 50):
+    return jsonable(assurance.runs(limit))
+
+
+def jsonable(x):
+    return json.loads(json.dumps(x, default=str))
+
+
+@app.get("/api/resilience/status", tags=["Assurance API"])
+def api_resilience():
+    from terminology import client as terminology
+    r = report()
+    return jsonable({"assessed_at": r.run_at, "services": r.services, "terminology_probe": terminology.probe(),
+                     "decisions": r.decisions, "cache": terminology.cache_stats()})
+
+
+@app.post("/api/assessments/run", tags=["Assurance API"])
+async def api_run(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    STATE["report"] = checks.run(label=body.get("label", ""))
+    r = STATE["report"]
+    return jsonable({"history_id": r.history_id, "label": r.label, "run_at": r.run_at, "services": r.services,
+                     "decisions": r.decisions, "errors": r.errors})
+
+
+@app.get("/api/terminology/change-impact", tags=["Assurance API"])
+def api_change_impact():
+    ci = change_impact()
+    return jsonable({"release": ci["release"], "versions": ci["versions"],
+                     "invalidated_assessments": [{"assessment": a.id, "binding": a.binding, **v} for a, v in ci["invalid"]],
+                     "adopted_diagnoses_requiring_reassessment": ci["recs"], "cache": ci["cache"],
+                     "dependent_requirements": [f"{dc.id} {q.id}" for dc, q in ci["requirements"]]})
+
+
+@app.post("/demo/terminology-cache", tags=["Demonstration"])
+async def demo_cache(request: Request):
+    """Demonstration only: control the catalogue's cached terminology evidence."""
+    from terminology import client as terminology
+    data = await request.json()
+    action = data.get("action", "clear")
+    if action == "clear":
+        terminology.clear_cache()
+    elif action == "max-age":
+        terminology.set_max_age(data.get("operation", "all"), int(data.get("seconds", 0)))
+    elif action == "reset":
+        terminology.reset_policy()
+    return terminology.cache_stats()

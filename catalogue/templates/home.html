@@ -1,43 +1,54 @@
 {% extends "base.html" %}
-{% from "macros.html" import status, layer, fid, met %}
+{% from "macros.html" import ds, oc, fid, vf, rv %}
 {% block title %}Overview{% endblock %}
 {% block content %}
-<h1>Neighbourhood Health Metadata Catalogue</h1>
-<p class="muted" style="max-width:900px">Describes the data held by the Neighbourhood Care Coordinator and the Single Patient Record as governed, shared meaning. Concepts are separated from their representations and from the systems that implement them, every item is registered with a steward, layer and status, and the registry is tested continuously against what the systems actually hold.</p>
-<section class="kpis">
-  <div class="kpi"><b>{{ r.counts.elements }}</b><span>Data elements registered</span></div>
-  <div class="kpi"><b>{{ r.counts.concepts }}</b><span>Data element concepts</span></div>
-  <div class="kpi"><b>{{ r.counts.value_domains }}</b><span>Value domains · {{ r.counts.value_maps }} value maps</span></div>
-  <div class="kpi"><b>{{ r.counts.bindings }}</b><span>Implementation bindings across {{ C.IMPLEMENTATIONS|length }} systems and interfaces</span></div>
-  <div class="kpi {{ 'warn' if r.schema.undocumented }}"><b>{{ r.schema.coverage }}%</b><span>Neighbourhood database columns described ({{ r.schema.undocumented|length }} undocumented)</span></div>
-  <div class="kpi {{ 'bad' if req_met < req_total }}"><b>{{ req_met }}/{{ req_total }}</b><span>Measured fitness-for-purpose requirements met</span></div>
-</section>
-<div class="grid">
-  <section class="card">
-    <h2>Registered data elements by layer and status</h2>
-    <table class="compact"><thead><tr><th>Layer</th>{% for s in STATUSES %}<th class="num">{{ s }}</th>{% endfor %}</tr></thead><tbody>
-    {% for l in LAYERS %}<tr><td>{{ layer(l) }}</td>{% for s in STATUSES %}<td class="num">{% if matrix[(l, s)] %}<a href="/elements?layer={{ l|urlencode }}&status={{ s }}">{{ matrix[(l, s)] }}</a>{% else %}<span class="muted">0</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}
-    </tbody></table>
-    <p class="small muted">National core content is referenced from external standards or the SPR. Regional content comes from the shared care record. Neighbourhood extensions are local operationalisations, each traceable to the national concept it refines.</p>
-  </section>
-  <section class="card">
-    <h2>Implementation fidelity</h2>
-    <table><tbody>{% for f, n in fidelity.items() %}<tr><td>{{ fid(f) }}</td><td class="num"><a href="/elements?fidelity={{ f }}">{{ n }}</a></td><td class="small muted">{{ FIDELITY[f] }}</td></tr>{% endfor %}</tbody></table>
-    <p class="small"><a href="/alignment?shared=1">See the alignment matrix for elements implemented in more than one system.</a></p>
-  </section>
+<h1>Neighbourhood Data Catalogue</h1>
+<p class="muted" style="max-width:900px">Semantic assurance and decision operability: what the architecture currently enables, what it cannot establish, and the evidence for both. Each decision is assessed from its own requirements; passing requirements never compensate for a failed mandatory one.</p>
+
+<h3>Infrastructure operating state</h3>
+<div class="svc">
+{% for k, v in r.services.items() %}<div class="{{ v.state|replace(' ', '-') }}"><b>{{ C.SERVICE_NAMES[k] }}</b>{{ v.state|title|replace('_', ' ') }}<br><span>{{ v.detail }}{% if v.release %} · release {{ v.release }}{% endif %}</span></div>{% endfor %}
 </div>
-<section class="card" style="margin-top:1.2rem">
-  <h2>Decision contexts</h2>
-  <p class="small muted">Metadata linked to the care decisions that rely on it, with requirements measured against the data.</p>
-  <table><thead><tr><th>Context</th><th>Decision point</th><th>Requirements</th></tr></thead><tbody>
-  {% for dc in C.DECISION_CONTEXTS %}<tr><td><a href="/contexts/{{ dc.id }}"><strong>{{ dc.name }}</strong></a> <span class="muted small mono">{{ dc.id }}</span></td><td class="small">{{ dc.decision_point }}</td>
-    <td>{% for q in r.requirements if q.context == dc.id %}{{ met(q) }}{% endfor %}</td></tr>{% endfor %}
-  </tbody></table>
+{% if down %}
+<div class="alert bad"><strong>{% for k in down %}{{ C.SERVICE_NAMES[k] }}{{ ', ' if not loop.last }}{% endfor %} not fully available.</strong>
+{% if 'TERM' in down %} New diagnosis translations, duplicate assessments and classifications cannot be assured. Original clinical records remain accessible; nothing that depends on unavailable terminology evidence is reported as passing or failing.{% endif %}
+{% if 'EVENTS' in down %} Event delivery cannot be assessed: it is reported as unavailable, not as no events.{% endif %}
+<div class="small" style="margin-top:.5rem">Decisions with a dependency on {{ 'it' if down|length == 1 else 'them' }}: {% for k, hits in affected.items() %}{% for h in hits %}<a href="/contexts/{{ h.dc.id }}">{{ h.dc.name }}</a> ({{ h.strength }}){{ ', ' if not loop.last }}{% endfor %}{% endfor %}. <a href="/dependencies?service={{ down[0] }}">Trace the impact</a>.</div></div>
+{% endif %}
+
+<section class="card">
+  <h2>Decision operability</h2>
+  <div class="dtiles">
+  {% for d in r.decisions %}{% set dc = DCS[d.id] %}
+    <a class="dtile {{ d.status|css }}" href="/contexts/{{ d.id }}"><strong>{{ dc.name }}</strong>{{ ds(d.status) }}
+      {% if d.blocking %}<div class="why">{% for b in d.blocking %}{% set q = dc.requirements|selectattr('id', 'equalto', b)|first %}{% set res = r.requirements|selectattr('context', 'equalto', d.id)|selectattr('requirement', 'equalto', b)|first %}<div>{{ oc(res.outcome) }} {{ q.text }}</div>{% endfor %}</div>
+      {% elif d.limitations %}<div class="why">Desirable requirements not met: {{ d.limitations|join(', ') }}</div>{% endif %}
+    </a>{% endfor %}
+  </div>
+  <p class="note">Counts of passing requirements are deliberately not shown as a measure of operability: requirements have different consequences, so they cannot be added up. Detailed counts remain on each decision context for debugging and progress. {{ D.SAFETY_NOTE }}</p>
+</section>
+
+<div class="grid">
+<section class="card">
+  <h2>Semantic assurance of bindings</h2>
+  <p class="small muted">Three separate dimensions: what the author declares, what the evidence establishes, and who has scrutinised it. A binding with no assessment carries no claim of fidelity.</p>
+  <table><thead><tr><th>Declared fidelity</th><th class="num">Bindings</th></tr></thead><tbody>
+  {% for k, n in a.declared.items()|sort(attribute=1, reverse=True) %}<tr><td>{{ fid(k) }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</tbody></table>
+  <p class="small" style="margin-top:.6rem">Verification: {% for k, n in a.verification.items() %}{{ vf(k) }} {{ n }} {% endfor %}<br>Review: {% for k, n in a.review.items() %}{{ rv(k) }} {{ n }} {% endfor %}</p>
+  <p><a class="btn ghost" href="/assurance?unverified_exact=1">{{ a.unverified_exact|length }} exact claims without supporting verification</a>{% if a.invalidated %} <a class="btn ghost" href="/dependencies#change">{{ a.invalidated|length }} with evidence invalidated by a terminology change</a>{% endif %}</p>
 </section>
 <section class="card">
-  <h2>Systems and interfaces described</h2>
-  <table><thead><tr><th>Identifier</th><th>Implementation</th><th>Kind</th><th class="num">Bindings</th><th>Description</th></tr></thead><tbody>
-  {% for i in C.IMPLEMENTATIONS %}<tr><td class="mono">{{ i.id }}</td><td><a href="/elements?impl={{ i.id }}">{{ i.name }}</a></td><td class="small">{{ i.kind }}</td><td class="num">{{ r.bindings|selectattr('impl', 'equalto', i.id)|list|length }}</td><td class="small muted">{{ i.description }}</td></tr>{% endfor %}
+  <h2>Assessment history</h2>
+  <p class="small muted">Every run is kept, so a decision that becomes unsupported while the clinical data is unchanged can be shown.</p>
+  <table><thead><tr><th>Run</th><th>Label</th><th>Decisions</th></tr></thead><tbody>
+  {% for h in history %}<tr><td class="small">{{ h.run_at.strftime('%d %b %H:%M:%S') }}</td><td class="small">{{ h.label }}</td><td class="small">{% for st, n in h.summary.decisions.items() %}{{ ds(st) }} {{ n }} {% endfor %}</td></tr>{% else %}<tr><td colspan="3" class="muted">No runs recorded.</td></tr>{% endfor %}
   </tbody></table>
+  <form method="post" action="/recheck" class="filters" style="margin-top:.7rem"><input type="hidden" name="next" value="/"><label>Label (optional)<input name="label" placeholder="e.g. terminology stopped"></label><button class="btn">Run assessment now</button></form>
+</section>
+</div>
+
+<section class="card">
+  <h2>Registry</h2>
+  <p class="small">{{ r.counts.elements }} data elements, {{ r.counts.concepts }} concepts, {{ r.counts.value_domains }} value domains, {{ r.counts.value_maps }} value maps, {{ r.counts.bindings }} bindings, {{ r.counts.contexts }} decision contexts and {{ C.DEPENDENCIES|length }} registered service dependencies. Schema coverage {{ r.schema.coverage }}%.{% if r.errors %} <strong>Assessment errors:</strong> {{ r.errors|join('; ') }}{% endif %}</p>
 </section>
 {% endblock %}

@@ -2,6 +2,12 @@
 {% macro layer(l) -%}<span class="pill ly-{{ l.split(' ')[0] }}">{{ l }}</span>{%- endmacro %}
 {% macro fid(f) -%}<span class="pill fd-{{ f }}" title="{{ FIDELITY[f] }}">{{ f }}</span>{%- endmacro %}
 {% macro cstat(s) -%}<span class="pill cs-{{ s|replace(' ', '-') }}">{{ s }}</span>{%- endmacro %}
+{% macro oc(o) -%}<span class="oc oc-{{ o|css }}" title="{{ D.OUTCOMES.get(o, '') }}">{{ o }}</span>{%- endmacro %}
+{% macro ds(s) -%}<span class="ds ds-{{ s|css }}" title="{{ D.DECISION_STATUSES.get(s, '') }}">{{ s }}</span>{%- endmacro %}
+{% macro vf(v) -%}<span class="pill vf-{{ v|css }}" title="{{ VERIFICATION.get(v, '') }}">{{ v }}</span>{%- endmacro %}
+{% macro rv(v) -%}<span class="pill rv-{{ v|css }}" title="{{ REVIEW.get(v, '') }}">{{ v }}</span>{%- endmacro %}
+{% macro crit(c) -%}<span class="crit crit-{{ c }}">{{ c }}</span>{%- endmacro %}
+{% macro bnd(id) -%}<a class="mono" href="/bindings/{{ id }}">{{ id }}</a>{%- endmacro %}
 {% macro met(q) -%}{% if q.met is true %}<span class="pill met-yes">Met</span>{% elif q.met is false %}<span class="pill met-no">Not met</span>{% else %}<span class="pill met-na">{{ 'Qualitative' if q.threshold is none else 'No data' }}</span>{% endif %}{%- endmacro %}
 {% macro el(id) -%}<a href="/elements/{{ id }}">{{ ELS[id].name }}</a> <span class="muted small mono">{{ id }}</span>{%- endmacro %}
 {% macro bar(pct, threshold=None) -%}{% if pct is not none %}<div class="bar {{ 'bad' if threshold and pct < threshold else '' }}"><span style="width:{{ pct }}%"></span></div>{% endif %}{%- endmacro %}

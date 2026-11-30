@@ -9,6 +9,8 @@ Terminology Server.
 """
 from __future__ import annotations
 
+import os
+
 SNOMED = "http://snomed.info/sct"
 ICD10 = "http://hl7.org/fhir/sid/icd-10"
 LOINC = "http://loinc.org"
@@ -85,12 +87,62 @@ CONCEPT_MAP = {
 # FHIR R4 ConceptMap equivalence is read from target to source.
 _R4 = {"equivalent": "equivalent", "source is narrower than target": "wider", "source is broader than target": "narrower"}
 
-LOCAL_MAP = {"RGH-DX-0457": ("248279007", "Frailty", "equivalent")}  # the other local codes are unmatched
+# --------------------------------------------------------------------------- releases
+# Two versioned releases of the illustrative content, so that semantic change can be
+# demonstrated while the service stays available. Only the local hospital concept map
+# and two added SNOMED CT concepts differ. Source records never change; derived mappings
+# and classifications carry the release they were produced under.
+RELEASES = {
+    "2026.1": {
+        "label": "Release 2026.1 (October 2026)",
+        "versions": {"snomed": "20261001", "icd10": "2019", "loinc": "2.78", "local": "1",
+                     "icd10-to-snomed": "1.0.0", "riverside-general-to-snomed": "1.0.0", "valuesets": "2026.1"},
+        "added_concepts": {},
+        "local_map": {"RGH-DX-0457": ("248279007", "Frailty", "equivalent", "")},
+        "notes": "Baseline release.",
+    },
+    "2026.2": {
+        "label": "Release 2026.2 (April 2027)",
+        "versions": {"snomed": "20270401", "icd10": "2019", "loinc": "2.78", "local": "1",
+                     "icd10-to-snomed": "1.0.0", "riverside-general-to-snomed": "2.0.0", "valuesets": "2026.2"},
+        "added_concepts": {"272379006": ("Event", []), "1912002": ("Fall", ["272379006"])},
+        "local_map": {
+            "RGH-DX-0457": ("248279007", "Frailty", "inexact",
+                            "Hospital clarified that 'frailty syndrome' is also used for falls risk. Downgraded from "
+                            "equivalent pending clinical review."),
+            "RGH-DX-0112": ("1912002", "Fall", "equivalent", "National concept agreed with the hospital."),
+        },
+        "notes": "Local map 2.0.0: one mapping downgraded to inexact, one new equivalent mapping.",
+    },
+}
+_BASE_CONCEPTS = dict(SNOMED_CONCEPTS)
+RELEASE = ""
+LOCAL_MAP: dict[str, tuple[str, str, str, str]] = {}  # updated in place by set_release()
+VERSIONS: dict[str, str] = {}
+
+
+def set_release(release: str) -> None:
+    """Switch the served content to a release. Dicts are updated in place so importers see the change."""
+    global RELEASE
+    if release not in RELEASES:
+        raise KeyError(f"Unknown release {release}")
+    RELEASE = release
+    rel = RELEASES[release]
+    SNOMED_CONCEPTS.clear()
+    SNOMED_CONCEPTS.update(_BASE_CONCEPTS)
+    SNOMED_CONCEPTS.update(rel["added_concepts"])
+    LOCAL_MAP.clear()
+    LOCAL_MAP.update(rel["local_map"])
+    VERSIONS.clear()
+    VERSIONS.update(rel["versions"])
+
+
+set_release(os.getenv("TERMINOLOGY_RELEASE", "2026.1"))
 
 
 def code_systems() -> list[dict]:
-    def cs(id_, url, name, title, concepts, content="fragment", hierarchy=False):
-        out = {"resourceType": "CodeSystem", "id": id_, "url": url, "name": name, "title": title, "status": "active",
+    def cs(id_, url, name, title, concepts, content="fragment", hierarchy=False, version=""):
+        out = {"resourceType": "CodeSystem", "id": id_, "url": url, "version": version, "name": name, "title": title, "status": "active",
                "content": content, "count": len(concepts),
                "concept": [{"code": c, "display": d} for c, d in concepts]}
         if hierarchy:
@@ -98,11 +150,11 @@ def code_systems() -> list[dict]:
         return out
     return [
         cs("snomed-subset", SNOMED, "SNOMEDCTSubset", "SNOMED CT (illustrative subset, simplified hierarchy)",
-           [(c, v[0]) for c, v in SNOMED_CONCEPTS.items()], hierarchy=True),
-        cs("icd10-subset", ICD10, "ICD10Subset", "ICD-10 (subset)", list(ICD_DISPLAY.items())),
-        cs("loinc-subset", LOINC, "LOINCSubset", "LOINC (subset)", list(LOINC_CODES.items())),
+           [(c, v[0]) for c, v in SNOMED_CONCEPTS.items()], hierarchy=True, version=VERSIONS["snomed"]),
+        cs("icd10-subset", ICD10, "ICD10Subset", "ICD-10 (subset)", list(ICD_DISPLAY.items()), version=VERSIONS["icd10"]),
+        cs("loinc-subset", LOINC, "LOINCSubset", "LOINC (subset)", list(LOINC_CODES.items()), version=VERSIONS["loinc"]),
         cs("riverside-general-local", LOCAL_DX, "RiversideGeneralLocalDiagnosis",
-           "Riverside General Hospital local diagnosis codes", LOCAL_CODES, content="complete"),
+           "Riverside General Hospital local diagnosis codes", LOCAL_CODES, content="complete", version=VERSIONS["local"]),
     ]
 
 
@@ -111,7 +163,8 @@ def _isa_vs(id_, title, root, exclude=None, description=""):
     compose = {"include": inc}
     if exclude:
         compose["exclude"] = [{"system": SNOMED, "filter": [{"property": "concept", "op": "is-a", "value": exclude}]}]
-    return {"resourceType": "ValueSet", "id": id_, "url": f"{BASE}/ValueSet/{id_}", "name": id_.replace("-", "_"),
+    return {"resourceType": "ValueSet", "id": id_, "url": f"{BASE}/ValueSet/{id_}", "version": VERSIONS["valuesets"],
+            "name": id_.replace("-", "_"),
             "title": title, "status": "active", "description": description, "compose": compose}
 
 
@@ -135,7 +188,8 @@ def value_sets() -> list[dict]:
                 description="Priority condition group: mental health, excluding dementia, which is its own group."),
     ]
     priority = {"resourceType": "ValueSet", "id": "priority-long-term-conditions",
-                "url": f"{BASE}/ValueSet/priority-long-term-conditions", "name": "priority_long_term_conditions",
+                "url": f"{BASE}/ValueSet/priority-long-term-conditions", "version": VERSIONS["valuesets"],
+                "name": "priority_long_term_conditions",
                 "title": "Priority long-term conditions", "status": "active",
                 "description": "Union of the five priority condition groups.",
                 "compose": {"include": [{"valueSet": [g["url"] for g in groups]}]}}
@@ -144,6 +198,7 @@ def value_sets() -> list[dict]:
 
 def concept_maps() -> list[dict]:
     icd = {"resourceType": "ConceptMap", "id": "icd10-to-snomed", "url": f"{BASE}/ConceptMap/icd10-to-snomed",
+           "version": VERSIONS["icd10-to-snomed"],
            "name": "ICD10ToSNOMED", "title": "ICD-10 to SNOMED CT (illustrative)", "status": "active",
            "description": "Illustrative only; not the NHS England published map. Equivalence follows FHIR R4 (read from target to source).",
            "group": [{"source": ICD10, "target": SNOMED, "element": [
@@ -151,12 +206,14 @@ def concept_maps() -> list[dict]:
                 "target": [{"code": sct, "display": disp, "equivalence": _R4[rel], "comment": rel}]}
                for icd, (sct, disp, rel) in CONCEPT_MAP.items()]}]}
     local = {"resourceType": "ConceptMap", "id": "riverside-general-to-snomed",
-             "url": f"{BASE}/ConceptMap/riverside-general-to-snomed", "name": "RiversideGeneralToSNOMED",
+             "url": f"{BASE}/ConceptMap/riverside-general-to-snomed", "version": VERSIONS["riverside-general-to-snomed"],
+             "name": "RiversideGeneralToSNOMED",
              "title": "Riverside General local diagnosis codes to SNOMED CT", "status": "draft",
              "description": "Maps local hospital codes to national equivalents where one exists.",
              "group": [{"source": LOCAL_DX, "target": SNOMED, "element": [
                  {"code": c, "display": d,
-                  "target": ([{"code": LOCAL_MAP[c][0], "display": LOCAL_MAP[c][1], "equivalence": "equivalent"}]
+                  "target": ([{"code": LOCAL_MAP[c][0], "display": LOCAL_MAP[c][1], "equivalence": LOCAL_MAP[c][2],
+                               **({"comment": LOCAL_MAP[c][3]} if LOCAL_MAP[c][3] else {})}]
                              if c in LOCAL_MAP else [{"equivalence": "unmatched",
                                                       "comment": "No national concept agreed. Raised with the hospital."}])}
                  for c, d in LOCAL_CODES]}]}

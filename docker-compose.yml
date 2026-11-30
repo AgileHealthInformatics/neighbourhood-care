@@ -24,6 +24,10 @@ services:
     environment:
       PORT: "8300"
       CATALOGUE_PUBLIC_URL: http://localhost:${CATALOGUE_PORT:-8200}
+      # Content release served at start-up (2026.1 or 2026.2); switchable at /demo while running.
+      TERMINOLOGY_RELEASE: ${TERMINOLOGY_RELEASE:-2026.1}
+      # Demonstration-only fault controls (/demo). Synthetic environment only: set to 0 elsewhere.
+      TERMINOLOGY_DEMO_CONTROLS: ${TERMINOLOGY_DEMO_CONTROLS:-1}
     ports:
       - "${TERMINOLOGY_PORT:-8300}:8300"
     restart: unless-stopped
@@ -60,6 +64,8 @@ services:
       SPR_DATA_DIR: /data
       SPR_SELF_URL: http://spr:8100
       TERMINOLOGY_BASE_URL: http://terminology:8300
+      TERMINOLOGY_TIMEOUT: ${TERMINOLOGY_TIMEOUT:-2}
+      TERMINOLOGY_CACHE_MAX_AGE: ${TERMINOLOGY_CACHE_MAX_AGE:-1800}
       EVENTS_BASE_URL: http://events:8400
       EVENTS_PUBLISHER_KEY: ${EVENTS_PUBLISHER_KEY:-local-dev-publisher-key}
       CATALOGUE_PUBLIC_URL: http://localhost:${CATALOGUE_PORT:-8200}
@@ -82,12 +88,16 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ncc}:${POSTGRES_PASSWORD:-change-me-local-only}@db:5432/${POSTGRES_DB:-neighbourhood}
       TERMINOLOGY_BASE_URL: http://terminology:8300
+      TERMINOLOGY_TIMEOUT: ${TERMINOLOGY_TIMEOUT:-2}
+      TERMINOLOGY_CACHE_MAX_AGE: ${TERMINOLOGY_CACHE_MAX_AGE:-1800}
       EVENTS_BASE_URL: http://events:8400
       EVENTS_CALLBACK_URL: http://app:8000/events/inbox
       EVENTS_SUBSCRIPTION_TOKEN: ${EVENTS_SUBSCRIPTION_TOKEN:-local-dev-subscription-token}
       SPR_BASE_URL: http://spr:8100
       SPR_PUBLIC_URL: http://localhost:${SPR_PORT:-8100}
       CATALOGUE_PUBLIC_URL: http://localhost:${CATALOGUE_PORT:-8200}
+      # Probe the terminology service this often; reassess pending reconciliations after recovery or a release change.
+      RECONCILE_INTERVAL: ${RECONCILE_INTERVAL:-20}
     ports:
       - "${APP_PORT:-8000}:8000"
     restart: unless-stopped
@@ -103,7 +113,12 @@ services:
     environment:
       PORT: "8200"
       TERMINOLOGY_BASE_URL: http://terminology:8300
+      TERMINOLOGY_TIMEOUT: ${TERMINOLOGY_TIMEOUT:-2}
+      TERMINOLOGY_CACHE_MAX_AGE: ${TERMINOLOGY_CACHE_MAX_AGE:-1800}
       EVENTS_BASE_URL: http://events:8400
+      SPR_BASE_URL: http://spr:8100
+      # Reads the neighbourhood database for its checks, and keeps its own assessment history and reviews in
+      # catalogue_* tables in the same PostgreSQL service.
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ncc}:${POSTGRES_PASSWORD:-change-me-local-only}@db:5432/${POSTGRES_DB:-neighbourhood}
     ports:
       - "${CATALOGUE_PORT:-8200}:8200"

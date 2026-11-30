@@ -13,6 +13,16 @@
 <p class="small muted">Contributed data {{ 'persisted to disk and kept across restarts' if persistent else 'held in memory only (set SPR_DATA_DIR to persist)' }} ·
   terminology {{ 'from the terminology service over FHIR' if terminology_remote else 'computed in-process (TERMINOLOGY_BASE_URL not set)' }} ·
   events {{ 'published to the event notification service' if events_on else 'not published (EVENTS_BASE_URL not set)' }}.</p>
+<section class="card" id="semantics">
+  <h2>Semantic interpretation: terminology state</h2>
+  <p><span class="tag {{ "ok" if term_state.state in ("AVAILABLE", "IN_PROCESS") else "bad" }}">{{ term_state.state }}</span> {{ term_state.detail }}{% if term_state.release %} · release <strong>{{ term_state.release }}</strong>{% endif %}</p>
+  <p class="small muted">If the terminology service cannot be used, the SPR still returns every original record (code, code system, source and display) and annotates what could not be established. It never reports a failed operation as a negative finding.</p>
+  <table><thead><tr><th>Semantic assessment flag</th><th>Meaning</th><th class="num">Conditions now</th></tr></thead><tbody>
+  {% for code, meaning in semantic_flags.items() %}<tr><td class="mono small">{{ code }}</td><td class="small">{{ meaning }}</td><td class="num">{{ flags.get(code, 0) }}</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="small muted">Local quality-flag codes of this demonstrator, not nationally standardised codes. Cached terminology evidence: {{ term_cache.entries }} result(s){% if term_cache.stale %}, {{ term_cache.stale }} beyond their permitted age{% endif %}.</p>
+  <form method="post" action="/demo/terminology-cache" style="display:inline"><input type="hidden" name="action" value="clear"><button class="btn ghost">Clear cached terminology evidence (demonstration)</button></form>
+</section>
 <section class="card">
   <h2>Simulate a hospital event</h2>
   <p class="small muted">Stands in for Riverside General recording an admission or discharge in the shared care record. The SPR records the encounter and publishes a lightweight event: what happened, to whom, and where the detail is. Subscribers decide what to do with it.</p>

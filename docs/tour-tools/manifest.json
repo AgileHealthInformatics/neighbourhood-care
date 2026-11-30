@@ -187,7 +187,7 @@
    },
    {
     "x": 98.6,
-    "y": 40.8,
+    "y": 43.5,
     "label": "Each task links to its person and source"
    }
   ],
@@ -273,24 +273,31 @@
     "label": "Access tier and the relationship asserted"
    },
    {
-    "x": 21.6,
-    "y": 39.0,
+    "x": 15.0,
+    "y": 41.8,
     "label": "Every item shows its source"
-   },
-   {
-    "x": 2.4,
-    "y": 81.3,
-    "label": "Probable duplicate across coding schemes"
    },
    {
     "x": 3.7,
     "y": 31.2,
-    "label": "Diagnoses to reconcile into the neighbourhood record"
+    "label": "Hospital diagnoses awaiting reconciliation"
    },
    {
     "x": 2.4,
     "y": 18.6,
     "label": "The person's own view of their record"
+   }
+  ],
+  "spr_conditions": [
+   {
+    "x": 2.4,
+    "y": 11.6,
+    "label": "Conditions from every source, with provenance"
+   },
+   {
+    "x": 2.4,
+    "y": 40.4,
+    "label": "Probable duplicate across coding schemes"
    }
   ],
   "spr_console": [
@@ -302,12 +309,7 @@
    {
     "x": 5.4,
     "y": 54.6,
-    "label": "Simulate an admission or discharge"
-   },
-   {
-    "x": 51.1,
-    "y": 80.7,
-    "label": "What each access tier may see"
+    "label": "Terminology state and semantic flags"
    }
   ],
   "patient_view": [
@@ -344,48 +346,48 @@
   "term_lookup": [
    {
     "x": 22.5,
-    "y": 49.9,
+    "y": 57.3,
     "label": "Concept and its display"
    },
    {
     "x": 6.1,
-    "y": 54.6,
+    "y": 61.9,
     "label": "Ancestors in the hierarchy"
    },
    {
     "x": 22.5,
-    "y": 63.6,
+    "y": 71.0,
     "label": "Priority group by value set membership"
    }
   ],
   "term_hierarchy": [
    {
     "x": 3.8,
-    "y": 17.9,
+    "y": 25.2,
     "label": "Illustrative SNOMED CT subset, single parent"
    }
   ],
   "term_map": [
    {
     "x": 6.1,
-    "y": 45.3,
+    "y": 55.0,
     "label": "Local frailty code mapped to SNOMED CT"
    },
    {
     "x": 47.6,
-    "y": 49.9,
+    "y": 59.6,
     "label": "Explicitly unmatched codes"
    }
   ],
   "term_valueset": [
    {
     "x": 5.4,
-    "y": 40.4,
+    "y": 47.8,
     "label": "Defined by rule: is-a mental disorder, excluding dementia"
    },
    {
     "x": 51.1,
-    "y": 40.4,
+    "y": 47.8,
     "label": "The codes the rule expands to today"
    }
   ],
@@ -438,30 +440,42 @@
   "app_events": [
    {
     "x": 2.1,
-    "y": 33.9,
+    "y": 36.6,
     "label": "The app's subscription"
    },
    {
-    "x": 98.6,
-    "y": 57.3,
-    "label": "Event received and turned into action"
+    "x": 82.9,
+    "y": 61.3,
+    "label": "Received, assigned, acknowledged, completed"
+   }
+  ],
+  "event_task": [
+   {
+    "x": 77.6,
+    "y": 43.5,
+    "label": "The assignee acknowledges the event task"
+   },
+   {
+    "x": 76.7,
+    "y": 47.9,
+    "label": "Completion requires a recorded outcome"
    }
   ],
   "admission_task": [
    {
     "x": 51.0,
-    "y": 24.1,
+    "y": 24.2,
     "label": "Task for the lead professional"
    }
   ],
   "cat_home": [
    {
-    "x": 42.8,
-    "y": 24.5,
+    "x": 32.2,
+    "y": 29.0,
     "label": "Registry overview"
    },
    {
-    "x": 33.0,
+    "x": 19.9,
     "y": 15.6,
     "label": "Decision contexts at a glance"
    }
@@ -476,85 +490,370 @@
   "cat_element": [
    {
     "x": 21.2,
-    "y": 36.1,
+    "y": 40.6,
     "label": "Registration status: superseded"
    },
    {
     "x": 2.1,
-    "y": 47.4,
+    "y": 51.9,
     "label": "Its successor"
    },
    {
     "x": 2.3,
-    "y": 62.7,
+    "y": 67.2,
     "label": "Meaning, separate from representation"
    }
   ],
   "cat_bindings": [
    {
     "x": 2.3,
-    "y": 22.1,
+    "y": 19.8,
     "label": "Where it is implemented, with fidelity and conformance"
    },
    {
     "x": 2.3,
-    "y": 45.2,
+    "y": 43.0,
     "label": "Decisions that depend on it"
    }
   ],
   "cat_alignment": [
    {
     "x": 27.7,
-    "y": 24.5,
+    "y": 29.0,
     "label": "Data elements against systems"
    },
    {
-    "x": 52.6,
-    "y": 43.8,
+    "x": 60.6,
+    "y": 48.1,
     "label": "Fidelity of each binding"
    }
   ],
   "cat_context": [
    {
     "x": 48.4,
-    "y": 30.4,
+    "y": 34.9,
     "label": "A decision, not a dataset"
    },
    {
-    "x": 3.0,
-    "y": 58.0,
+    "x": 1.5,
+    "y": 82.9,
     "label": "Requirements measured against live data"
    }
   ],
   "cat_conformance": [
    {
     "x": 15.6,
-    "y": 24.5,
+    "y": 29.0,
     "label": "Conformance against running systems"
    },
    {
     "x": 1.7,
-    "y": 40.3,
+    "y": 44.8,
     "label": "Re-run on demand"
    },
    {
     "x": 2.3,
-    "y": 46.6,
+    "y": 51.1,
     "label": "Every database column described, or reported"
    }
   ],
   "cat_issues": [
    {
     "x": 26.0,
-    "y": 24.5,
+    "y": 29.0,
     "label": "Authored and detected issues"
    }
   ],
   "cat_exports": [
    {
     "x": 18.9,
-    "y": 54.1,
+    "y": 58.6,
     "label": "CSV for import into Sparx EA"
+   }
+  ],
+  "cat_overview": [
+   {
+    "x": 23.7,
+    "y": 41.9,
+    "label": "What each service is doing now"
+   },
+   {
+    "x": 2.3,
+    "y": 69.8,
+    "label": "Each decision with its own status, never a score"
+   }
+  ],
+  "cat_assurance_dims": [
+   {
+    "x": 2.3,
+    "y": 12.1,
+    "label": "Declared, verified and reviewed are separate"
+   },
+   {
+    "x": 2.3,
+    "y": 68.0,
+    "label": "Exact claims with no supporting verification"
+   }
+  ],
+  "cat_assurance": [
+   {
+    "x": 21.9,
+    "y": 29.0,
+    "label": "Every binding on three dimensions"
+   },
+   {
+    "x": 98.6,
+    "y": 47.5,
+    "label": "Synthetic reviewers: never independent review"
+   },
+   {
+    "x": 70.8,
+    "y": 78.5,
+    "label": "Exact claims with no supporting verification"
+   }
+  ],
+  "cat_binding": [
+   {
+    "x": 2.0,
+    "y": 51.7,
+    "label": "What the author declares"
+   },
+   {
+    "x": 34.5,
+    "y": 51.7,
+    "label": "What the evidence establishes"
+   },
+   {
+    "x": 67.0,
+    "y": 51.7,
+    "label": "Who has scrutinised it"
+   },
+   {
+    "x": 2.3,
+    "y": 69.6,
+    "label": "Declared by a named (synthetic) steward"
+   }
+  ],
+  "cat_binding_assess": [
+   {
+    "x": 2.3,
+    "y": 12.1,
+    "label": "Assessments, each with method and evidence"
+   },
+   {
+    "x": 2.3,
+    "y": 72.4,
+    "label": "Who reviewed it, and in what role"
+   }
+  ],
+  "cat_reviews": [
+   {
+    "x": 98.6,
+    "y": 43.4,
+    "label": "Synthetic reviewers, separation of duties enforced"
+   },
+   {
+    "x": 73.4,
+    "y": 35.8,
+    "label": "Contested claims are kept alongside the declaration"
+   }
+  ],
+  "cat_dc05": [
+   {
+    "x": 36.8,
+    "y": 34.9,
+    "label": "Reconciliation of hospital diagnoses"
+   },
+   {
+    "x": 2.7,
+    "y": 56.0,
+    "label": "Unsupported, because one mandatory requirement fails"
+   },
+   {
+    "x": 28.1,
+    "y": 99.4,
+    "label": "Each requirement carries its criticality"
+   }
+  ],
+  "cat_dependencies": [
+   {
+    "x": 16.3,
+    "y": 29.0,
+    "label": "Which decisions depend on which services"
+   }
+  ],
+  "record_reconcile": [
+   {
+    "x": 3.7,
+    "y": 13.4,
+    "label": "Each hospital diagnosis is assessed individually"
+   },
+   {
+    "x": 87.6,
+    "y": 23.9,
+    "label": "Its own decision status"
+   },
+   {
+    "x": 5.0,
+    "y": 28.2,
+    "label": "Requirements and outcomes, with evidence"
+   }
+  ],
+  "record_currency": [
+   {
+    "x": 51.0,
+    "y": 28.2,
+    "label": "Whether cohorts and risk can be relied on"
+   }
+  ],
+  "term_demo_fault": [
+   {
+    "x": 3.8,
+    "y": 25.2,
+    "label": "Demonstration controls only"
+   },
+   {
+    "x": 51.1,
+    "y": 40.6,
+    "label": "Every operation returning 503"
+   }
+  ],
+  "spr_semantic": [
+   {
+    "x": 5.4,
+    "y": 12.1,
+    "label": "The SPR reports what it could not establish"
+   },
+   {
+    "x": 6.1,
+    "y": 33.9,
+    "label": "Local semantic assessment flags"
+   }
+  ],
+  "record_outage": [
+   {
+    "x": 3.0,
+    "y": 14.5,
+    "label": "Clinical data still returned"
+   },
+   {
+    "x": 17.9,
+    "y": 51.3,
+    "label": "Interpretation not established, and said so"
+   },
+   {
+    "x": 59.6,
+    "y": 70.0,
+    "label": "Adoption deferred, original diagnosis still visible"
+   }
+  ],
+  "record_pending": [
+   {
+    "x": 51.0,
+    "y": 28.2,
+    "label": "Potentially incomplete"
+   }
+  ],
+  "record_pending_item": [
+   {
+    "x": 82.7,
+    "y": 17.7,
+    "label": "Recorded for reassessment, not adopted"
+   }
+  ],
+  "cat_resilience": [
+   {
+    "x": 2.3,
+    "y": 47.1,
+    "label": "State of the terminology service"
+   },
+   {
+    "x": 2.3,
+    "y": 86.7,
+    "label": "Decisions affected now"
+   }
+  ],
+  "record_recovered": [
+   {
+    "x": 85.1,
+    "y": 59.0,
+    "label": "Reassessed automatically when the service returned"
+   }
+  ],
+  "cat_dc05_policy": [
+   {
+    "x": 2.3,
+    "y": 12.1,
+    "label": "The versioned policy each instance decision uses"
+   },
+   {
+    "x": 2.3,
+    "y": 67.7,
+    "label": "Decisions recorded by the application, with release and policy"
+   }
+  ],
+  "term_demo_release": [
+   {
+    "x": 5.4,
+    "y": 12.1,
+    "label": "Release 2026.2: new subset and concept map versions"
+   }
+  ],
+  "term_map_v2": [
+   {
+    "x": 6.1,
+    "y": 57.1,
+    "label": "Frailty mapping is now inexact"
+   },
+   {
+    "x": 63.1,
+    "y": 36.2,
+    "label": "Concept map version 2.0.0"
+   }
+  ],
+  "record_reassess": [
+   {
+    "x": 51.0,
+    "y": 27.2,
+    "label": "An adopted diagnosis now needs review"
+   }
+  ],
+  "record_reassess_history": [
+   {
+    "x": 3.7,
+    "y": 11.6,
+    "label": "Every reconciliation decision is kept"
+   },
+   {
+    "x": 18.8,
+    "y": 18.1,
+    "label": "Flagged, not silently changed"
+   }
+  ],
+  "cat_history": [
+   {
+    "x": 2.3,
+    "y": 44.4,
+    "label": "The same clinical data, two releases"
+   },
+   {
+    "x": 2.3,
+    "y": 54.2,
+    "label": "Changed although the clinical data did not"
+   }
+  ],
+  "cat_history_outcomes": [
+   {
+    "x": 2.3,
+    "y": 11.6,
+    "label": "Requirement outcomes that changed"
+   }
+  ],
+  "cat_impact": [
+   {
+    "x": 2.3,
+    "y": 12.1,
+    "label": "What the release change invalidated"
    }
   ]
  }

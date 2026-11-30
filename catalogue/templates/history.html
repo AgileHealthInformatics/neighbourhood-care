@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "macros.html" import ds, oc %}
+{% block title %}Assessment history{% endblock %}
+{% block content %}
+<h1>Assessment history</h1>
+<p class="muted">Every assessment run, with the service states, terminology release, requirement outcomes and decision statuses at the time. Compare two runs to see what changed, including decisions that changed while the clinical data did not.</p>
+{% if ra and rb %}
+<section class="card"><h2>Comparing run {{ ra.id }} ({{ ra.label }}) with run {{ rb.id }} ({{ rb.label }})</h2>
+<table><thead><tr><th>Decision</th><th>Run {{ ra.id }}</th><th>Run {{ rb.id }}</th></tr></thead><tbody>
+{% for dc in C.DECISION_CONTEXTS %}{% set x, y = ra.decisions.get(dc.id), rb.decisions.get(dc.id) %}<tr{% if x != y %} style="background:#fff7e6"{% endif %}><td>{{ dc.name }}</td><td>{{ ds(x) if x }}</td><td>{{ ds(y) if y }}</td></tr>{% endfor %}
+</tbody></table>
+<h3>Requirement outcomes that changed</h3>
+<table><tbody>{% for k, v in rb.outcomes.items() if ra.outcomes.get(k) != v %}<tr><td class="small">{{ k }}</td><td>{{ oc(ra.outcomes.get(k, 'NOT ASSESSED')) }}</td><td>→</td><td>{{ oc(v) }}</td></tr>{% else %}<tr><td class="muted">None.</td></tr>{% endfor %}</tbody></table>
+</section>{% endif %}
+<section class="card flush"><form method="get"><table><thead><tr><th>A</th><th>B</th><th>Run</th><th>When</th><th>Label</th><th>Terminology</th><th>Decisions</th></tr></thead><tbody>
+{% for h in runs %}<tr><td><input type="radio" name="a" value="{{ h.id }}" {{ 'checked' if ra and ra.id == h.id }}></td><td><input type="radio" name="b" value="{{ h.id }}" {{ 'checked' if rb and rb.id == h.id }}></td><td class="mono">{{ h.id }}</td><td class="small">{{ h.run_at.strftime('%d %b %Y %H:%M:%S') }}</td><td class="small">{{ h.label }}</td><td class="small">{{ h.terminology_state }} {{ h.terminology_release or '' }}</td><td class="small">{% for st, n in h.summary.decisions.items() %}{{ ds(st) }} {{ n }} {% endfor %}</td></tr>{% else %}<tr><td colspan="7" class="muted">No runs recorded.</td></tr>{% endfor %}
+</tbody></table><p style="padding:.6rem"><button class="btn">Compare selected</button></p></form></section>
+{% endblock %}

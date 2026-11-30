@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "macros.html" import fid, vf, rv, bnd, cstat, oc, crit, el %}
+{% block title %}{{ ba.binding.id }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/assurance">Semantic assurance</a></p>
+<h1>{{ ba.binding.id }}: {{ ba.element.name }}</h1>
+<p class="mono small">{{ ba.binding.impl }} · {{ ba.binding.path }} · binding version {{ ba.binding.version }}</p>
+{% if ba.binding.id in AC.PRIORITY_BINDINGS %}<p><span class="pill">Priority binding</span> {{ AC.PRIORITY_BINDINGS[ba.binding.id] }}</p>{% endif %}
+<div class="kpis">
+  <div class="kpi"><span>Declared fidelity</span><b style="font-size:1.2rem">{{ fid(ba.declared) }}</b><span>{{ FIDELITY[ba.declared] }}</span></div>
+  <div class="kpi {{ 'bad' if ba.verification == 'contradicted' else 'warn' if ba.verification != 'supported' }}"><span>Verification</span><b style="font-size:1.2rem">{{ vf(ba.verification) }}</b><span>{{ VERIFICATION[ba.verification] }}</span></div>
+  <div class="kpi"><span>Review</span><b style="font-size:1.2rem">{{ rv(ba.review) }}</b><span>{{ REVIEW[ba.review] }}</span></div>
+</div>
+{% if ba.unverified_exact %}<div class="alert bad">Declared exact, with no semantic verification supporting the claim for the current version.</div>{% endif %}
+{% if ba.technical_only %}<div class="alert">Only technical evidence is held. Technical conformance does not establish semantic equivalence.</div>{% endif %}
+<div class="grid">
+<section class="card"><h2>Registration</h2><dl class="kv">
+  <dt>Source concept</dt><dd>{{ el(ba.element.id) }} <span class="small muted">{{ DECS[ba.element.dec].name }}</span></dd>
+  <dt>Implementation</dt><dd>{{ IMPLS[ba.binding.impl].name }}</dd>
+  <dt>Obligation</dt><dd>{{ ba.binding.obligation }}</dd>
+  <dt>Rationale</dt><dd>{{ ba.binding.rationale or ba.binding.note or 'Not recorded.' }}</dd>
+  {% if ba.binding.value_map %}<dt>Transformation</dt><dd><a href="/value-maps/{{ ba.binding.value_map }}">{{ VMS[ba.binding.value_map].name }}</a></dd>{% endif %}
+  <dt>Declared by</dt><dd>{{ AC.PEOPLE[AC.DECLARED_BY].name }} ({{ AC.PEOPLE[AC.DECLARED_BY].role }}, synthetic)</dd>
+</dl></section>
+<section class="card"><h2>Technical conformance (latest run)</h2>
+{% if check %}<dl class="kv"><dt>Status</dt><dd>{{ cstat(check.status) }}</dd><dt>Populated</dt><dd>{{ check.populated }} of {{ check.population }}</dd>
+<dt>Checked against</dt><dd>{{ check.checked_against or 'Not checked' }}</dd><dt>Nonconforming</dt><dd>{{ check.nonconforming }}{% if check.examples %} ({{ check.examples|join(', ') }}){% endif %}</dd>
+{% if check.unverifiable %}<dt>Not established</dt><dd>{{ check.unverifiable }} value(s)</dd>{% endif %}<dt>Note</dt><dd class="small">{{ check.note or check.error }}</dd></dl>{% endif %}
+<p class="note">Schema inspection and value-domain validation. These establish structure and representation, not meaning.</p></section>
+</div>
+<section class="card"><h2>Assurance assessments</h2>
+{% for x in ba.assessments %}{% set a = x.a %}
+<div style="border-top:1px solid var(--line);padding:.7rem 0">
+  <p style="margin:0 0 .3rem"><strong class="mono">{{ a.id }}</strong> · claim tested: {{ fid(a.claimed_fidelity) }} · method: <strong>{{ a.method }}</strong>{% if not x.semantic %} <span class="pill">technical only</span>{% endif %} · outcome {{ vf(a.outcome) }} · review {{ rv(x.review) }}
+  {% if x.validity.state != 'valid' %}<span class="oc oc-{{ 'fail' if x.validity.state == 'invalidated' else 'unknown' }}">{{ x.validity.state }}</span>{% endif %}{% if not x.current_version %} <span class="pill">applies to binding version {{ a.binding_version }}</span>{% endif %}</p>
+  <p style="margin:.2rem 0">{{ a.finding }}</p>
+  <p class="small muted" style="margin:.2rem 0">Assessed {{ a.assessed_on }} by {{ AC.PEOPLE[a.assessor].name if a.assessor in AC.PEOPLE else a.assessor }} ({{ a.assessor_role }}). Applies to: {{ a.applicability }}. {% if a.limitations %}Does not establish: {{ a.limitations }}{% endif %}{% if a.validity_conditions %} Valid while: {{ a.validity_conditions|join('; ') }}.{% endif %}{% for b in x.validity.broken %} <strong style="color:var(--red)">{{ b }}.</strong>{% endfor %}</p>
+  <ul class="small">{% for e in a.evidence %}{% set ev = AC.EV.get(e) %}{% if ev %}<li><strong>{{ ev.type }}</strong>: {{ ev.title }}. {{ ev.summary }} <span class="muted">{{ ev.reference }}{% if ev.automated %} · automated{% endif %}</span></li>{% endif %}{% endfor %}</ul>
+</div>
+{% else %}<p class="muted">No assessment has been recorded for this binding. Its declared fidelity is a claim only.</p>{% endfor %}
+</section>
+{% if reviews %}<section class="card"><h2>Review history</h2><table><thead><tr><th>Review</th><th>Assessment</th><th>Reviewer</th><th>Decision</th><th>Comment</th></tr></thead><tbody>
+{% for x in reviews %}<tr><td class="mono small">{{ x.id }}</td><td class="mono small">{{ x.assessment }}</td><td class="small">{{ AC.PEOPLE[x.reviewer].name }} ({{ x.role }}){% if x.simulated %} <span class="pill">simulated</span>{% endif %}</td><td>{{ x.decision }}</td><td class="small">{{ x.comment }}</td></tr>{% endfor %}</tbody></table></section>{% endif %}
+<section class="card"><h2>Dependent decision requirements</h2><ul class="small">{% for dc, q in deps %}<li><a href="/contexts/{{ dc.id }}">{{ dc.name }}</a> {{ q.id }} {{ crit(q.criticality) }}: {{ q.text }}</li>{% else %}<li class="muted">No requirement names this binding.</li>{% endfor %}</ul>
+{% if issues %}<h3>Outstanding defects and limitations</h3><ul class="small">{% for i in issues %}<li><strong>{{ i.id }}</strong> {{ i.title }}</li>{% endfor %}</ul>{% endif %}</section>
+{% endblock %}

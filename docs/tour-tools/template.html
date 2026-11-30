@@ -143,6 +143,36 @@ svg text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 .try strong{display:block;color:var(--hl);font-size:.78rem;text-transform:uppercase;letter-spacing:.12em;margin-bottom:4px}
 .try ol{margin:4px 0 0;padding-left:20px;color:var(--text)}.try li{margin:3px 0;font-size:.95rem}
 .why{margin-top:14px;font-size:.95rem;color:var(--muted)}
+/* evidence labels: runtime screenshots, recorded scenario results and in-browser illustrations are never confused */
+.evb{display:inline-flex;gap:8px;align-items:center;margin:0 0 12px;padding:4px 11px;border-radius:999px;font-size:.78rem;font-weight:800;letter-spacing:.04em;border:1.5px solid}
+.evb::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.ev-runtime{color:light-dark(#1f5e3a,#8fd6aa);border-color:currentColor;background:light-dark(#e6f3ea,#173b28)}
+.ev-recorded{color:light-dark(#2b4f8c,#9cbcf0);border-color:currentColor;background:light-dark(#e6edf8,#1a2f52)}
+.ev-illustration{color:light-dark(#7a4b12,#e3b273);border-color:currentColor;background:light-dark(#fbf0df,#3d2a10);border-style:dashed}
+.repro{margin-top:14px}.repro strong{display:block;color:var(--hl);font-size:.78rem;text-transform:uppercase;letter-spacing:.12em;margin-bottom:4px}
+.repro pre{margin:4px 0 0;white-space:pre-wrap;font-size:13px}
+.widget{border:2px dashed light-dark(#d6b98a,#7a5a2a);border-radius:16px;padding:16px 18px;background:var(--surface-2);margin-top:6px}
+.widget.rec{border:2px solid light-dark(#b8cbe8,#33507e)}
+.widget table{width:100%;border-collapse:collapse;font-size:.94rem}.widget th,.widget td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.widget th{font-size:.74rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.widget select{font:inherit;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
+.wres{margin-top:14px;padding:14px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--line)}
+.wres p{margin:6px 0 0}
+.ds{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.82rem;font-weight:800;white-space:nowrap}
+.ds-supported{background:light-dark(#e2f2e8,#173b28);color:light-dark(#1f6a3e,#8fd6aa)}
+.ds-conditionally-supported{background:light-dark(#fff1da,#3d2a10);color:light-dark(#8a5200,#f0c27a)}
+.ds-unsupported{background:light-dark(#fae5e3,#4a1a17);color:light-dark(#a3241d,#f3a39d)}
+.ds-not-assured{background:light-dark(#e6e8ef,#2a3242);color:light-dark(#38415a,#c8d0e4)}
+.ds-not-applicable{background:light-dark(#eef1f4,#26323e);color:light-dark(#5b6876,#b9c4cf)}
+.oc{font-family:ui-monospace,monospace;font-size:.75rem;font-weight:800;padding:1px 7px;border-radius:6px;background:var(--surface-3)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.tabs button{font:inherit;font-size:.9rem;font-weight:700;padding:7px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--brand-deep);border-color:var(--brand-deep);color:#fff}
+.svcs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.svcs span{font-size:.8rem;padding:3px 9px;border-radius:8px;background:var(--surface);border:1px solid var(--line)}
+.svcs span.bad{border-color:light-dark(#d9908a,#a3241d);background:light-dark(#fae5e3,#4a1a17)}
+tr.chg td{background:color-mix(in srgb,var(--accent) 35%,transparent)}
+.sc{margin:10px 0 0;padding:0;list-style:none}.sc li{padding:8px 0;border-top:1px solid var(--line);font-size:.93rem}
+.sc b{font-family:ui-monospace,monospace;margin-right:6px}.ok{color:light-dark(#1f6a3e,#8fd6aa);font-weight:800}
 .why strong{color:var(--text)}
 .cfoot{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-top:8px}
 .cfoot .btns{gap:10px}
@@ -150,6 +180,7 @@ table{border-collapse:collapse;width:100%;font-size:.94rem}
 th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:.74rem;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.08em}
 .scroll{overflow-x:auto}
+.small{font-size:.88rem}
 .gloss input{font:inherit;font-size:16px;width:min(100%,420px);min-height:46px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text)}
 .gloss dl{display:grid;grid-template-columns:minmax(120px,220px) minmax(0,1fr);margin-top:18px}
 .gloss dt,.gloss dd{margin:0;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -193,14 +224,16 @@ footer .ahi-privacy-links a{color:#fff}
 <script>
 {
 const SHOTS = __SHOTS__;
-const URLS = {login:"localhost:8000/login",dashboard:"localhost:8000/",dashboard_lower:"localhost:8000/",patients:"localhost:8000/patients",record_top:"localhost:8000/patients/4",record_team:"localhost:8000/patients/4#team",record_plan:"localhost:8000/patients/4#plan",record_referrals:"localhost:8000/patients/4#referrals",referrals:"localhost:8000/referrals",referral_accepted:"localhost:8000/patients/4#team",spr_support:"localhost:8000/patients/4#spr",tasks:"localhost:8000/tasks",mdt:"localhost:8000/mdt/…",patients_restricted:"localhost:8000/patients",break_glass:"localhost:8000/patients/…/break-glass",audit:"localhost:8000/audit?bg=1",fhir:"localhost:8000/patients/4/fhir",spr_panel:"localhost:8000/patients/4#spr",spr_console:"localhost:8100/",patient_view:"localhost:8100/patient-view/9990812365",patient_view_saved:"localhost:8100/patient-view/9990812365?saved=1",patient_voice:"localhost:8000/patients/4#plan",term_lookup:"localhost:8300/?code=59621000",term_hierarchy:"localhost:8300/hierarchy",term_valueset:"localhost:8300/valueset/condition-group-mental-health",term_map:"localhost:8300/conceptmap/riverside-general-to-snomed",spr_event:"localhost:8100/",events_console:"localhost:8400/",events_detail:"localhost:8400/",app_events:"localhost:8000/events",admission_task:"localhost:8000/patients/4#tasks",cat_home:"localhost:8200/",cat_concepts:"localhost:8200/concepts",cat_element:"localhost:8200/elements/NHC-DE-0015",cat_bindings:"localhost:8200/elements/NHC-DE-0015",cat_alignment:"localhost:8200/alignment?shared=1",cat_context:"localhost:8200/contexts/NHC-DC-09",cat_conformance:"localhost:8200/conformance",cat_issues:"localhost:8200/issues",cat_exports:"localhost:8200/exports"};
-const SVC = {gen:"The proof of concept",app:"Neighbourhood Care Coordinator · port 8000",spr:"Simulated Single Patient Record · port 8100",term:"Terminology service · port 8300",events:"Event notification service · port 8400",cat:"Metadata catalogue · port 8200"};
+/* Recorded runtime evidence: docs/evidence/scenario-results.json, written from scripts/resilience_scenarios.py. */
+const EV = __EVIDENCE__;
+const URLS = {login:"localhost:8000/login",dashboard:"localhost:8000/",dashboard_lower:"localhost:8000/",patients:"localhost:8000/patients",record_top:"localhost:8000/patients/4",record_team:"localhost:8000/patients/4#team",record_plan:"localhost:8000/patients/4#plan",record_referrals:"localhost:8000/patients/4#referrals",referrals:"localhost:8000/referrals",referral_accepted:"localhost:8000/patients/4#team",spr_support:"localhost:8000/patients/4#spr",tasks:"localhost:8000/tasks",mdt:"localhost:8000/mdt/…",patients_restricted:"localhost:8000/patients",break_glass:"localhost:8000/patients/…/break-glass",audit:"localhost:8000/audit?bg=1",fhir:"localhost:8000/patients/4/fhir",spr_panel:"localhost:8000/patients/4#spr",spr_console:"localhost:8100/",patient_view:"localhost:8100/patient-view/9990812365",patient_view_saved:"localhost:8100/patient-view/9990812365?saved=1",patient_voice:"localhost:8000/patients/4#plan",term_lookup:"localhost:8300/?code=59621000",term_hierarchy:"localhost:8300/hierarchy",term_valueset:"localhost:8300/valueset/condition-group-mental-health",term_map:"localhost:8300/conceptmap/riverside-general-to-snomed",spr_event:"localhost:8100/",events_console:"localhost:8400/",events_detail:"localhost:8400/",app_events:"localhost:8000/events",admission_task:"localhost:8000/patients/4#tasks",cat_home:"localhost:8200/",cat_concepts:"localhost:8200/concepts",cat_element:"localhost:8200/elements/NHC-DE-0015",cat_bindings:"localhost:8200/elements/NHC-DE-0015",cat_alignment:"localhost:8200/alignment?shared=1",cat_context:"localhost:8200/contexts/NHC-DC-09",cat_conformance:"localhost:8200/conformance",cat_issues:"localhost:8200/issues",cat_exports:"localhost:8200/exports",spr_conditions:"localhost:8000/patients/4#spr",event_task:"localhost:8000/tasks?scope=mine",cat_overview:"localhost:8200/",cat_assurance_dims:"localhost:8200/",cat_assurance:"localhost:8200/assurance",cat_binding:"localhost:8200/bindings/NHC-BND-0018",cat_binding_assess:"localhost:8200/bindings/NHC-BND-0018",cat_reviews:"localhost:8200/reviews",cat_dc05:"localhost:8200/contexts/NHC-DC-05",cat_dc05_policy:"localhost:8200/contexts/NHC-DC-05",cat_dependencies:"localhost:8200/dependencies",record_reconcile:"localhost:8000/patients/4#spr",record_currency:"localhost:8000/patients/4",term_demo_fault:"localhost:8300/demo",spr_semantic:"localhost:8100/",record_outage:"localhost:8000/patients/4#spr",record_pending:"localhost:8000/patients/4",record_pending_item:"localhost:8000/patients/4#spr",cat_resilience:"localhost:8200/resilience",record_recovered:"localhost:8000/patients/4#spr",term_demo_release:"localhost:8300/demo",term_map_v2:"localhost:8300/conceptmap/riverside-general-to-snomed",record_reassess:"localhost:8000/patients/4",record_reassess_history:"localhost:8000/patients/4#spr",cat_history:"localhost:8200/history?a=…&b=…",cat_history_outcomes:"localhost:8200/history?a=…&b=…",cat_impact:"localhost:8200/dependencies"};
+const SVC = {gen:"The proof of concept",app:"Neighbourhood Care Coordinator · port 8000",spr:"Simulated Single Patient Record · port 8100",term:"Terminology service · port 8300",events:"Event notification service · port 8400",cat:"Metadata catalogue · port 8200",asr:"Catalogue, terminology, SPR and app together"};
 
 const CH = [
 {id:"getting-started",svc:"gen",title:"Getting started",mins:5,
  intro:"Run the six services on your own machine and choose who to be. Everything in this tour works on a laptop with Docker; nothing connects to a real NHS system.",
  steps:[
- {title:"Start the stack",text:"<p>You need Docker Desktop (or Docker Engine with the Compose plugin). From the project folder, one command builds a single image and starts six containers: the neighbourhood application, the simulated SPR, the metadata catalogue, the terminology service, the event notification service and PostgreSQL.</p><pre>docker compose up --build</pre><p>The first build takes a few minutes. When the logs settle, open <code>http://localhost:8000</code>. To start again with fresh synthetic data, run <code>docker compose down -v</code> first.</p><p>If you prefer to check the whole chain without clicking, <code>python scripts/smoke_test.py</code> confirms every service is healthy and sends a simulated admission all the way through.</p>",
+ {title:"Start the stack",text:"<p>You need Docker Desktop (or Docker Engine with the Compose plugin). From the project folder, one command builds a single image and starts six containers: the neighbourhood application, the simulated SPR, the metadata catalogue, the terminology service, the event notification service and PostgreSQL.</p><pre>docker compose up --build</pre><p>The first build takes a few minutes. When the logs settle, open <code>http://localhost:8000</code>. To start again with fresh synthetic data, run <code>docker compose down -v</code> first.</p><p>If you prefer to check the whole chain without clicking, <code>python scripts/smoke_test.py</code> confirms every service is healthy and sends a simulated admission all the way through. <code>python scripts/resilience_scenarios.py --docker</code> then stops and restarts the terminology and event services for real and records how every decision responds (chapters 15 and 16).</p>",
   why:"The same image runs every service, so a reviewer can stand the whole thing up from a clean machine in one step. GitHub Actions does exactly this on every push."},
  {shot:"login",title:"Choose who to be",text:"<p>There is no real authentication. Instead you pick a practitioner, and what you can see depends on your team's relationship with each person. The cast covers general practice, NHS community and mental health services, the local authority, a hospice, a community pharmacy and a voluntary sector social prescribing service.</p><p>The tour mostly follows three people: <strong>Jo Pennington</strong>, the neighbourhood care co-ordinator at the single point of access; <strong>Dee Harper</strong>, a social prescribing link worker; and, behind the scenes, <strong>Irene Fletcher</strong>, a 95-year-old care home resident living with dementia.</p>",
   try:["Open http://localhost:8000.","Choose Jo Pennington.","Use Switch user, top right, whenever the tour asks you to become someone else."]}
@@ -257,9 +290,10 @@ const CH = [
 {id:"spr",svc:"spr",title:"Interoperating with an SPR",mins:7,
  intro:"The simulated Single Patient Record federates the GP record and a regional shared care record, holds pathology and vaccinations centrally, applies tiered access and offers a FHIR API. The neighbourhood application treats it as the source of the clinical picture.",
  steps:[
- {shot:"spr_panel",title:"The SPR panel on the record",text:"<p>When a practitioner opens a record, the application asks the SPR for a summary, asserting who the practitioner is, their tier and their legitimate relationship. Nothing in the panel is stored by the neighbourhood application. Every item carries its source badge (GP, ShCR, Path, Vacc).</p><p>Because the SPR federates differently coded sources, it flags semantic problems: a hospital diagnosis in ICD-10 that is probably a duplicate of a GP-recorded condition, and hospital diagnoses not yet in the neighbourhood record. One of Irene's, <em>Frailty</em>, arrived as a local hospital code and was mapped to SNOMED CT by the terminology service.</p>",
-  try:["As Jo, open Irene Fletcher and scroll to From the Single Patient Record.","Press Add to neighbourhood record beside Atrial fibrillation, then look at the risk score."]},
- {shot:"spr_console",title:"The SPR console",text:"<p>The SPR's own console (port 8100) shows what it holds, where each item comes from, the conditions flagged as possible duplicates, local hospital codes with no national meaning, the tiered access rules and every access logged against its asserted basis. It is also where you simulate a hospital admission or discharge (see the events chapter).</p>",
+ {shot:"spr_panel",title:"The SPR panel on the record",text:"<p>When a practitioner opens a record, the application asks the SPR for a summary, asserting who the practitioner is, their tier and their legitimate relationship. Nothing in the panel is stored by the neighbourhood application. Every item carries its source badge (GP, ShCR, Path, Vacc).</p><p>Hospital diagnoses that are not yet in the neighbourhood record are listed under <strong>Hospital diagnoses to reconcile</strong>. Each is assessed on its own evidence before it can change Irene's cohorts or risk score: one of hers, <em>Frailty syndrome</em>, arrived as a local hospital code and is mapped to SNOMED CT by the terminology service. Chapter 14 explains the assessment.</p>",
+  try:["As Jo, open Irene Fletcher and scroll to From the Single Patient Record.","Under Atrial fibrillation, open Requirements and outcomes.","Press Adopt into neighbourhood record, then look at the risk score."]},
+ {shot:"spr_conditions",title:"Conditions from every source",text:"<p>Further down, the panel lists conditions, medicines, results and admissions from every source. Because the SPR federates differently coded sources, it annotates what it found: an ICD-10 diagnosis from the hospital that is probably a duplicate of a GP-recorded condition, because the terminology service maps F03 to the same SNOMED CT concept as the GP's dementia code, and a hospital diagnosis not yet in the GP record.</p><p>The annotations are local quality flags of this demonstrator, not nationally standardised codes. The original code, code system and display are always kept as they arrived.</p>"},
+ {shot:"spr_console",title:"The SPR console",text:"<p>The SPR's own console (port 8100) shows what it holds, where each item comes from, the tiered access rules and every access logged against its asserted basis. Its first card reports the state of semantic interpretation: whether the terminology service is usable, which release it is serving, and how many conditions currently carry each semantic assessment flag. It is also where you simulate a hospital admission or discharge (see the events chapter).</p>",
   try:["On the overview, press Publish agreed plans to SPR.","Open http://localhost:8100 and see the care plans contributed."]},
  {title:"A division of responsibilities",text:"<p>The integration demonstrates a principle more than a product: source systems remain the source of the clinical picture, and the neighbourhood application keeps only what no source system holds (who is in the care team, referrals, tasks and MDT decisions) and authors the personalised care plan, which it publishes back to the SPR as a FHIR CarePlan. If the SPR is unavailable, or has no record for someone just registered, the application says so and carries on.</p>",
   why:"The SPR here is shaped by what DHSC and NHS England have published about the national SPR. It is not an NHS England service and does not represent the actual design."}
@@ -280,7 +314,7 @@ const CH = [
   try:["Open http://localhost:8300.","Look up 59621000.","Try 52448006 (dementia) and note its group."]},
  {shot:"term_hierarchy",title:"The hierarchy",text:"<p>The hierarchy page shows the whole subset, with the priority condition group each concept falls into. The SPR uses <code>$subsumes</code> over this hierarchy to decide when a hospital diagnosis is probably a duplicate of something already in the GP record.</p>"},
  {shot:"term_valueset",title:"Groups defined by rule",text:"<p>The framework's priority condition groups are intensional value sets: CVD is everything under disorder of the cardiovascular system, and mental health is every mental disorder except dementia, which is its own group. A new descendant concept joins its group without anyone editing a list. The neighbourhood application asks this service which group a reconciled diagnosis belongs to.</p>"},
- {shot:"term_map",title:"Concept maps with stated equivalence",text:"<p>Two concept maps translate ICD-10 and the hospital's local codes to SNOMED CT, stating equivalence in the FHIR R4 convention. One local code maps to Frailty; the other two are explicitly unmatched and raised with the hospital. Mapping that one code lifted the share of SPR diagnoses carrying a national code from 94.1% to 96.3%, which moved a decision context in the catalogue from unmet to met.</p>",
+ {shot:"term_map",title:"Concept maps with stated equivalence",text:"<p>Two concept maps translate ICD-10 and the hospital's local codes to SNOMED CT, stating equivalence in the FHIR R4 convention. One local code maps to Frailty; the others are explicitly unmatched and raised with the hospital. Every map carries a version, and every translation the SPR or the application relies on records the map version and terminology release that produced it. Chapter 16 shows why that matters when the map changes.</p>",
   why:"In England the authoritative source is the NHS England Terminology Server. This subset is illustrative and is not a SNOMED CT release."}
  ]},
 {id:"events",svc:"events",title:"Event notifications",mins:7,
@@ -290,21 +324,23 @@ const CH = [
   try:["Open http://localhost:8100.","Under Simulate a hospital event, choose Irene Fletcher, choose Admission, give a reason and press Record and publish."]},
  {shot:"events_console",title:"Approved subscriptions",text:"<p>The event service (port 8400) lists the event types, their publisher and approved subscribers, and the subscriptions in force. The neighbourhood application subscribed at start-up for everyone registered with its practices; a subscriber can only subscribe to an event type once the publisher has approved it.</p>"},
  {shot:"events_detail",title:"Filtering removed before delivery",text:"<p>Each event arrives as a CloudEvents 1.0 envelope with a filtering object, used only to match subscriptions. Expanding <strong>As delivered</strong> shows the payload the subscriber actually receives, with the filtering removed, and the delivery log records attempts and outcomes, with up to three tries.</p>"},
- {shot:"app_events",title:"Turned into action",text:"<p>In the neighbourhood application, the Events page shows each notification received and what was done about it. An admission creates a task for the lead professional, updates the admission count from the source, and lists the person for the next MDT, or notes that they are already listed.</p>",
+ {shot:"app_events",title:"Turned into action",text:"<p>In the neighbourhood application, the Events page shows each notification received and what was done about it. An admission creates a task for the lead professional, updates the admission count from the source, and lists the person for the next MDT, or notes that they are already listed. Each event shows its place in an accountable lifecycle: received, assigned, acknowledged, completed, or escalated if nobody acknowledges it within a day.</p>",
   try:["As Jo, open Events.","Back on the SPR console, discharge Irene and watch the follow-up task arrive."]},
+ {shot:"event_task",title:"Acknowledged, then completed with an outcome",text:"<p>Creating a task is not the same as doing what the event required. Signed in as Femi Adeyemi, Irene's lead professional, the event tasks wait to be acknowledged, and an event task cannot be closed without a recorded outcome. The catalogue measures each step of the lifecycle separately (see chapter 14).</p>",
+  try:["Switch user to Femi Adeyemi and open Tasks, Assigned to me.","Press Acknowledge on the admission task.","Type what was done and press Done."]},
  {shot:"admission_task",title:"On the person's record",text:"<p>The tasks appear on Irene's record for her lead professional's team. The application deliberately does not fetch clinical detail using system credentials when an event arrives. The admission detail appears in the SPR panel when a practitioner opens the record through their own legitimate relationship.</p>"}
  ]},
 {id:"catalogue",svc:"cat",title:"The metadata catalogue",mins:10,
  intro:"A registry in the ISO/IEC 11179 tradition, influenced by METeOR, that describes the data in every service as governed, shared meaning and checks itself against the running systems.",
  steps:[
- {shot:"cat_home",title:"The registry at a glance",text:"<p>The overview counts registered items by layer (national core, regional and neighbourhood extension) and registration status, summarises how faithfully each implementation carries registered meaning, and shows how many fitness-for-purpose requirements are met. It currently describes 117 data elements across nine decision contexts.</p>"},
+ {shot:"cat_home",title:"The registry at a glance",text:"<p>The overview opens with the operating state of every service the decisions depend on, then the status of each decision context. It deliberately shows no count of requirements met: requirements carry different consequences, so they cannot be added up (chapter 14). The registry describes 130 data elements and 226 bindings, and nine decision contexts with 39 requirements.</p>"},
  {shot:"cat_concepts",title:"One concept, several representations",text:"<p>Object classes and properties form data element concepts, and a data element pairs a concept with a value domain. So one concept can have several registered representations: frailty status is represented by the original eFI category, the eFI2 score and the Clinical Frailty Scale, and a diagnosis by SNOMED CT, ICD-10, a local hospital code and display text.</p>"},
  {shot:"cat_element",title:"Registration as governance",text:"<p>Every item has a steward, a registration status, a version and a history. The eFI category is registered as superseded by eFI2, with guidance for use that says plainly it still drives the neighbourhood risk score.</p>"},
- {shot:"cat_bindings",title:"Bindings and their fidelity",text:"<p>Bindings record where each data element is implemented (a database column, a FHIR path, an SPR request header or a derivation) and with what fidelity: exact, mapped, approximate, lossy, or carried only as text. Each binding shows its completeness and conformance, and the decisions and issues that depend on it.</p>"},
+ {shot:"cat_bindings",title:"Bindings and their fidelity",text:"<p>Bindings record where each data element is implemented (a database column, a FHIR path, an SPR request header or a derivation) and with what fidelity: exact, mapped, approximate, lossy, or carried only as text. Each binding shows its completeness and conformance, and the decisions and issues that depend on it.</p><p>The fidelity is the author's declaration. A binding with no assessment is now recorded as unassessed rather than defaulting to exact, and chapter 13 shows how verification and review are recorded separately from the declaration.</p>"},
  {shot:"cat_alignment",title:"Where meaning survives exchange",text:"<p>The alignment matrix sets every data element against every system and interface. Ticking 'only elements in two or more systems' shows where meaning survives exchange intact and where it degrades, for example sex exported as FHIR administrative gender.</p>",
   try:["Open http://localhost:8200/alignment.","Tick Only elements in two or more systems and press Apply."]},
- {shot:"cat_context",title:"Decisions, not datasets",text:"<p>Decision contexts name the data elements a decision relies on and what good enough means for it, measured against the data. The newest, responding to hospital admission and discharge, is measured from live events: whether they were actioned, carried a valid NHS number, and were handled within a day.</p>"},
- {shot:"cat_conformance",title:"Checked against the live systems",text:"<p>On start-up and on demand the catalogue tests every binding: schema coverage of the neighbourhood database, completeness, and conformance to the value domain using NHS number Modulus 11, SNOMED CT Verhoeff and LOINC Mod 10 check digits, and terminology lookups. In Docker it reads the live database, so your actions in this tour change its results.</p>",
+ {shot:"cat_context",title:"Decisions, not datasets",text:"<p>Decision contexts name the data elements a decision relies on and what good enough means for it, measured against the data. Responding to hospital admission and discharge is measured from live events: whether each event about a person on the caseload carried a valid NHS number, led to an assigned task, was acknowledged and was completed with an outcome, and whether notification latency was within a day. With no events yet it is not applicable, rather than passing or failing.</p>"},
+ {shot:"cat_conformance",title:"Checked against the live systems",text:"<p>On start-up and on demand the catalogue tests every binding: schema coverage of the neighbourhood database, completeness, and conformance to the value domain using NHS number Modulus 11, SNOMED CT Verhoeff and LOINC Mod 10 check digits, and terminology lookups. In Docker it reads the live database, so your actions in this tour change its results.</p><p>These checks establish structure and representation. They never establish meaning on their own, which is why chapter 13 records semantic verification separately.</p>",
   try:["Publish care plans in the app.","Press Re-run checks and compare the care plan coverage context."]},
  {shot:"cat_issues",title:"The issues register",text:"<p>Eleven authored issues sit alongside issues the engine detects on every run: nonconforming values, superseded elements still in use, registered elements nothing implements, undocumented columns, schema drift and unmet requirements. Each authored issue carries a recommendation.</p>"},
  {shot:"cat_exports",title:"Exports, including Sparx EA",text:"<p>The registry exports as JSON, data elements and bindings as CSV, and a CSV shaped for import into Sparx Enterprise Architect, with object classes, value domains and data elements as stereotyped classes and registry attributes as tagged values.</p>"}
@@ -313,38 +349,115 @@ const CH = [
  intro:"How the pieces fit, how it is tested, and what this proof of concept deliberately is not.",
  steps:[
  {title:"Six services, one image",html:"svc"},
- {title:"Tests and continuous integration",text:"<p>58 automated tests cover access control, break-glass, the referral flow, FHIR output, SPR integration, terminology operations, event rules, persistence and an end-to-end path from the SPR through the event service to the application. GitHub Actions runs them on every push, then builds the image, starts all six services and runs the smoke test against them.</p>"},
- {title:"What it is not",text:"<p>This is a demonstration of concepts, not a candidate system. There is no real authentication; demographics are entered locally rather than traced against PDS; consent is a single flag; the risk score is uncalibrated; the FHIR declares UK Core profiles without validation; the terminology subset and concept maps are illustrative; the event service uses webhooks and a shared token rather than national channels and signed identities; and no clinical safety case, DSPT assessment, accessibility audit or penetration test has been undertaken.</p><p>The code is open source under the MIT Licence and the repository welcomes discussion.</p>"}
+ {title:"Tests and continuous integration",text:"<p>116 automated tests cover access control, break-glass, the referral flow, FHIR output, SPR integration, terminology operations, event rules and accountability, persistence, the decision engine, binding assurance, reconciliation under the instance policy, dependency impact, assessment history, terminology versioning, resilience under each fault and SPR degraded mode, and an end-to-end path from the SPR through the event service to the application.</p><p>GitHub Actions runs them on every push, then builds the image, starts all six services, runs the smoke test, and runs the fourteen resilience scenarios with real interruption of the terminology and event services, keeping the results as a build artefact.</p><pre>pytest -q\npython scripts/smoke_test.py\npython scripts/resilience_scenarios.py --docker</pre>"},
+ {title:"What it is not",text:"<p>This is a demonstration of concepts, not a candidate system. There is no real authentication; demographics are entered locally rather than traced against PDS; consent is a single flag; the risk score is uncalibrated; the FHIR declares UK Core profiles without validation; the terminology subset and concept maps are illustrative; the event service uses webhooks and a shared token rather than national channels and signed identities; and no clinical safety case, DSPT assessment, accessibility audit or penetration test has been undertaken.</p><p>In the assurance chapters, every reviewer is a synthetic user, so no assessment is independently reviewed; the criticality of each requirement is a proposed starting point that has not been clinically reviewed; Supported means supported against the registered demonstration requirements, not clinically safe; and the terminology fault controls are demonstration functionality, switched on only in the synthetic environment.</p><p>The code is open source under the MIT Licence and the repository welcomes discussion.</p>"}
+ ]},
+{id:"who-assures-meaning",svc:"cat",title:"Who assures meaning?",mins:9,
+ intro:"A binding's fidelity used to be one word chosen by its author. The catalogue now records three things separately: what the author declares, what the evidence establishes, and who has scrutinised that evidence. None can stand in for another.",
+ steps:[
+ {shot:"cat_assurance_dims",ev:"runtime",title:"Three dimensions, never collapsed",text:"<p>The overview's semantic assurance panel counts all 226 bindings on each dimension. Most are <strong>unassessed</strong>: with no assessment there is no claim, so they are not shown as exact. Of the 38 bindings declared exact, 36 have no supporting verification, and the catalogue says so rather than borrowing confidence from technical conformance.</p><p>Verification is supported, contradicted, inconclusive or not tested, and only semantic methods (definition comparison, terminology analysis, round-trip testing, clinical scenario review) can support it. Review is unreviewed, self-reviewed, peer-reviewed or independently reviewed.</p>",
+  why:"<strong>Why not simply mark them exact?</strong> Previously a binding with no stated fidelity defaulted to exact, which turned silence into the strongest possible claim.",
+  run:"docker compose up --build\n# then open http://localhost:8200"},
+ {shot:"cat_assurance",ev:"runtime",title:"The assurance register",text:"<p>The Semantic assurance page lists every binding with its declared fidelity, verification and review, and can be filtered on any of them. A banner states the limit of the demonstration plainly: every reviewer is a synthetic user exercising a role, and no assessment here is independently reviewed because no external contributor has yet taken part.</p>",
+  try:["Open http://localhost:8200/assurance.","Tick Declared exact, no supporting verification and press Filter.","Then tick Priority bindings instead to see the ten bindings assessed first."]},
+ {shot:"cat_binding",ev:"runtime",title:"Technically valid, semantically different",text:"<p>NHC-BND-0018 exports the locally recorded sex as FHIR administrative gender. Every exported value is a valid administrative gender code and the path is populated in every Patient, so structural and value-domain checks pass. The definitions, however, describe different concepts.</p><p>The page keeps the three dimensions in separate cards: declared <strong>approximate</strong>, verification <strong>supported</strong>, review <strong>peer-reviewed</strong>. The declaration names its (synthetic) steward and records a rationale.</p>",
+  try:["Open http://localhost:8200/bindings/NHC-BND-0018."]},
+ {shot:"cat_binding_assess",ev:"runtime",title:"Assessments carry their method and their limits",text:"<p>Two assessments test two claims. NHC-AS-01 tests approximate by comparing definitions and supports it. NHC-AS-02 tests the stronger claim, exact, and contradicts it; the contradiction is recorded alongside the declaration without overwriting it.</p><p>Each assessment states its method, its evidence (automated technical evidence is listed but never counts as semantic on its own), what it does not establish, and the conditions under which it stays valid. If an artefact it relied on changes, it becomes invalid until reassessed, as chapter 16 shows.</p>",
+  run:"curl localhost:8200/api/bindings/NHC-BND-0018\ncurl localhost:8200/api/assessments"},
+ {shot:"cat_reviews",ev:"runtime",title:"Separation of duties, honestly labelled",text:"<p>The review queue gathers contested claims and assessments nobody but the assessor has seen. The workflow enforces separation of duties: an assessor cannot review their own assessment, and the steward who declared a fidelity cannot approve it. Reviews register through the page or the API and persist in the catalogue's own tables.</p><p>Because all five participants are simulated, a review by one of them is recorded as peer review at most. Independent review requires a named external reviewer who is not simulated, and the catalogue will not label anything independent without one.</p>",
+  try:["On the review queue, choose NHC-AS-01 and Lena Varga, its assessor, give a reason and submit: the review is refused.","Choose Dr Ruth Okafor instead and it is accepted, as peer review."],
+  why:"Separating roles between synthetic users demonstrates the workflow. It does not make any assessment independent, and the catalogue never claims that it does."}
+ ]},
+{id:"better-data-not-enough",svc:"cat",title:"When better data is not enough",mins:10,
+ intro:"Requirements have different consequences, so passing ones cannot make up for a failed one. Each decision is now assessed from its own requirements and their criticality, and each hospital diagnosis is assessed on its own evidence rather than on caseload averages.",
+ steps:[
+ {html:"decision",ev:"illustration",title:"Try the non-compensatory rule",text:"<p>Every requirement is mandatory, conditional or desirable, and each assessment produces an outcome: PASS, FAIL, UNKNOWN, NOT ASSESSED, STALE, UNAVAILABLE, ASSESSMENT ERROR or NOT APPLICABLE. A failed mandatory requirement makes the decision <strong>Unsupported</strong> however many others pass. Missing, stale or unavailable mandatory evidence makes it <strong>Not assured</strong>, because unknown is neither a pass nor a failure.</p><p>Change the outcomes below to see the effect on a single hospital diagnosis assessed under the demonstration policy NHC-DC-05-instance v2.0.0.</p>"},
+ {shot:"cat_overview",ev:"runtime",title:"Decision operability replaces the score",text:"<p>The catalogue overview now shows each decision context with its own status and the requirement that limits it. At baseline, caseload risk stratification is conditionally supported, care plan coverage and MDT case review are supported, the record access decision is not assured because identity is never traced against PDS, and reconciliation of hospital diagnoses is unsupported.</p><p>Counts of passing requirements remain on each decision context for debugging and progress, but they are no longer a headline measure.</p>",
+  run:"curl localhost:8200/api/decisions/NHC-DC-05/assessment"},
+ {shot:"cat_dc05",ev:"runtime",title:"One failed requirement is enough",text:"<p>Reconciliation of hospital diagnoses is unsupported because R2, a mandatory requirement that hospital diagnoses have a completed duplicate assessment finding no duplicate, fails against the caseload. R1 also fails, but it is conditional and has an authorised alternative: approximate and local codes are reviewed individually before any adoption.</p><p>Each requirement shows its criticality, scope, outcome, evidence and the services and bindings it depends on. Thresholds are compared on unrounded values, and instances whose status is unknown count neither as passes nor as failures.</p>"},
+ {shot:"cat_dc05_policy",ev:"runtime",title:"A versioned policy, enforced where the decision is made",text:"<p>The rule for an individual diagnosis is a versioned policy, NHC-DC-05-instance v2.0.0. It is managed in the catalogue, distributed to the neighbourhood application as configuration and enforced there, so adoption never depends on a synchronous call to the catalogue. The application records the policy version and terminology release with every decision, and the catalogue checks that the version enforced is the one registered.</p>",
+  why:"The criticality of each requirement is a proposed starting point for discussion. It has not been clinically reviewed."},
+ {shot:"record_reconcile",ev:"runtime",title:"Each diagnosis assessed on its own evidence",text:"<p>On Irene's record, each hospital diagnosis shows its source, original coding, national mapping with its equivalence and concept map version, the duplicate assessment, the priority condition group and the terminology release. Requirements and outcomes expand to show the evidence for each.</p><p>Adoption is enforced on the server: the application fetches the Condition from the SPR itself and reapplies the policy, so a browser cannot submit a code of its own. A conditionally supported diagnosis, such as an approximate mapping, needs a practitioner to confirm the national concept first.</p>",
+  try:["As Jo, open Irene Fletcher and find Hospital diagnoses to reconcile.","Open Requirements and outcomes under each diagnosis.","Adopt Atrial fibrillation and look at the reconciliation history."]},
+ {shot:"record_currency",ev:"runtime",title:"Whether the risk score can be relied on",text:"<p>The risk score uses locally stored categories, so it can always be calculated. What changes is whether it can be relied on. The assessment currency line says whether hospital diagnoses are awaiting reconciliation (potentially incomplete) or an adopted diagnosis was derived under a release whose mapping has since changed (reassessment required).</p>"},
+ {shot:"cat_dependencies",ev:"runtime",title:"Which decisions depend on which services",text:"<p>Twelve registered dependencies link each decision requirement to a service operation, with its strength, version policy, cache policy and alternative. The matrix shows which decisions depend on the neighbourhood database, the SPR, terminology, events and PDS, mandatory or conditional, so the impact of losing one service can be traced before it happens.</p>",
+  run:"curl localhost:8200/api/dependencies/impact"},
+ {title:"Run the tests behind this chapter",ev:"runtime",text:"<p>The decision rule, the reconciliation policy and event accountability are each covered by automated tests that run on every push.</p>",
+  run:"pytest tests/test_decision_engine.py tests/test_reconciliation_assurance.py tests/test_event_accountability.py tests/test_dependency_impact.py -q"}
+ ]},
+{id:"terminology-fails",svc:"term",title:"When the terminology service fails",mins:11,
+ intro:"The absence of semantic evidence is never evidence of semantic absence. When terminology cannot be used, clinical data stays visible, what could not be established is said plainly, and decisions that depend on it stop claiming support.",
+ steps:[
+ {html:"explore-outage",ev:"recorded",title:"Explore the recorded operating conditions",text:"<p>These results were recorded by the resilience scenario script against the six running services, with the terminology and event services actually stopped and restarted. Choose a condition to see which services were available, how each decision's status compared with the baseline, and what each scenario expected and observed. Nothing here is connected to a running system: it is a record of one reproducible run.</p>",
+  run:"docker compose up -d --build --wait\npython scripts/resilience_scenarios.py --docker\n# writes scenario-results.json and labelled runs at http://localhost:8200/history"},
+ {shot:"term_demo_fault",ev:"runtime",title:"Demonstration fault controls",text:"<p>The terminology service's Release and faults page can make any operation return HTTP 500 or 503, time out, or return malformed content. It exists only when <code>TERMINOLOGY_DEMO_CONTROLS=1</code>, which the synthetic Docker environment sets, and every page and response says it is demonstration functionality.</p><p>The page also separates <code>/healthz</code>, which reports only that the process is running, from <code>/status</code>, which reports whether the content and operations a client needs are actually available. The screenshots in this chapter used the fault control; the scenario script stops the service for real.</p>",
+  run:"docker compose stop terminology\n# explore the app, SPR and catalogue, then\ndocker compose start terminology"},
+ {shot:"spr_semantic",ev:"runtime",title:"The SPR says what it could not establish",text:"<p>With every operation unavailable, the SPR console reports the terminology state and counts conditions by semantic assessment flag: terminology unavailable, translation not assessed, duplicate status unknown, semantic review required. It never reports a failed operation as a negative result, so a translation that could not be attempted is not recorded as no match.</p>"},
+ {shot:"record_outage",ev:"runtime",title:"Clinical data stays visible",text:"<p>Irene's record still shows everything the SPR holds, with the original code, code system, source and display. The ICD-10 diagnosis reads: translation could not be performed, and whether a national equivalent exists has not been determined. Even the native SNOMED CT diagnosis is not assured, because its duplicate assessment could not be completed.</p><p>No diagnosis is given a default category, and none is called unique because a duplicate check failed.</p>"},
+ {shot:"record_pending",ev:"runtime",title:"Adoption deferred, not refused",text:"<p>Trying to adopt the frailty diagnosis during the outage records it as pending reconciliation, leaving the cohort and risk score unchanged. The assessment currency becomes potentially incomplete, because diagnoses found in the SPR are not yet reflected in the score.</p>"},
+ {shot:"record_pending_item",ev:"runtime",title:"Recorded for reassessment",text:"<p>The pending diagnosis keeps its original coding and waits with a Try again button. The application reassesses pending reconciliations on a schedule, so nobody has to remember to come back.</p>"},
+ {shot:"cat_resilience",ev:"runtime",title:"Health is not the same as availability",text:"<p>The catalogue's Resilience page separates infrastructure health (the process responds) from content release, live operation availability and the age of cached evidence, then lists the decisions affected now. Cached evidence is used only when a live operation fails, only from the release last seen live, and only within a permitted age for each operation. Expired evidence can be displayed but never authorises a new operation.</p>",
+  why:"A short circuit breaker stops every request waiting for a timeout once the service has stopped responding. It closes as soon as a probe succeeds."},
+ {shot:"record_recovered",ev:"runtime",title:"Recovery reassesses, a person still decides",text:"<p>When the service returns, the scheduled reassessment runs every pending reconciliation again. The frailty diagnosis is now supported and marked ready for review: recovery restores the evidence, but adopting the diagnosis remains a practitioner's decision.</p>",
+  run:"curl -X POST localhost:8000/resilience/run\ncurl localhost:8000/api/resilience"}
+ ]},
+{id:"meaning-changes",svc:"term",title:"When meaning changes",mins:9,
+ intro:"A mapping that was right in one release may not be right in the next. Source information never changes; derived mappings and classifications keep the release they were produced under and are reassessed, never silently overwritten.",
+ steps:[
+ {shot:"term_demo_release",ev:"runtime",title:"Two releases of the terminology content",text:"<p>The terminology service holds two illustrative releases. Release 2026.2 adds two SNOMED CT concepts to the subset, which takes a new version, and publishes version 2.0.0 of the hospital's local concept map. Every FHIR response carries the release in an <code>X-Terminology-Release</code> header.</p>",
+  run:"curl -X POST localhost:8300/demo/release -d release=2026.2\ncurl -X POST localhost:8000/resilience/run"},
+ {shot:"term_map_v2",ev:"runtime",title:"The frailty mapping becomes inexact",text:"<p>In version 2.0.0 the hospital clarified that its frailty syndrome code is also used for falls risk, so the mapping to SNOMED CT Frailty is downgraded from equivalent to inexact pending clinical review, and a new code for a mechanical fall is mapped as equivalent.</p>"},
+ {shot:"record_reassess",ev:"runtime",title:"Reassessment required",text:"<p>Irene's frailty diagnosis was adopted under release 2026.1, when the mapping was equivalent. After the release changes, her assessment currency becomes reassessment required: the cohorts and risk score include a diagnosis whose derivation no longer holds.</p>"},
+ {shot:"record_reassess_history",ev:"runtime",title:"Flagged, not silently changed",text:"<p>The reconciliation history keeps the original decision, its release and policy version, and explains what changed: release 2026.2 changed the mapping of RGH-DX-0457 from equivalent to inexact. The adopted condition is not removed or rewritten; a practitioner reassesses it.</p>"},
+ {shot:"cat_impact",ev:"runtime",title:"What the release change invalidated",text:"<p>The catalogue's terminology change impact lists everything derived under the earlier concept map version: two assurance assessments of the local diagnosis binding, the adopted diagnosis, and cached evidence from the earlier release, which is no longer used for new operations. It also names the decision requirements that depend on terminology operations.</p>",
+  run:"curl localhost:8200/api/terminology/change-impact"},
+ {shot:"cat_history",ev:"runtime",title:"The same clinical data, two releases",text:"<p>Every assessment run is kept. Comparing the run after the frailty diagnosis was adopted with the run after the release change shows caseload risk stratification moving from conditionally supported to unsupported, although no clinical record changed.</p>"},
+ {shot:"cat_history_outcomes",ev:"runtime",title:"Which requirement outcomes changed",text:"<p>Below the comparison, the requirement outcomes that changed explain why: an adopted diagnosis now awaits terminology reassessment, and evidence for the reconciliation decision has become stale under the new release.</p>"},
+ {html:"explore-change",ev:"recorded",title:"Recorded across the scenario run",text:"<p>The same pattern appears in the recorded scenario run. Returning the service to release 2026.1 does not clear the flag on the adopted diagnosis, so caseload risk stratification stays unsupported until a practitioner reassesses it. A recovered service restores evidence; it does not undo a decision that needs a person.</p>",
+  run:"pytest tests/test_terminology_versioning.py tests/test_assessment_history.py -q"}
  ]},
 {id:"glossary",svc:"gen",title:"Glossary",mins:0,intro:"Terms used in the proof of concept and this tour.",steps:[{title:"",html:"gloss"}]}
 ];
 
 const GLOSS = [
-["Access tier","The level of SPR content a role may see: clinical, care or support."],
-["Break-glass","Time-limited emergency access to a record without a legitimate relationship, with a mandatory reason, flagged in the audit trail."],
-["Binding","In the catalogue, where a data element is implemented and with what fidelity."],
-["CIS2","NHS Care Identity Service 2, the national identity service for health staff."],
-["CloudEvents","An open specification for describing events; the event service uses a constrained version 1.0 envelope."],
-["Concept map","A FHIR resource translating codes from one system to another, with stated equivalence."],
-["Data element","In ISO/IEC 11179, a data element concept paired with a value domain."],
-["Decision context","In the catalogue, a decision, the data it relies on, and measured requirements for that data to be fit for purpose."],
-["eFI and eFI2","The electronic Frailty Index and its successor, used in GP systems to identify frailty."],
-["FHIR R4","HL7 Fast Healthcare Interoperability Resources, release 4."],
-["INT","Integrated neighbourhood team."],
-["ISO/IEC 11179","The international standard for metadata registries."],
-["Lead professional","The named practitioner who co-ordinates a person's care across teams."],
-["Legitimate relationship","The basis on which a team may open a record: registration, care team membership, a pending referral, or consent."],
-["MDT","Multidisciplinary team meeting."],
-["METeOR","Australia's metadata registry, an influence on the catalogue's design."],
-["MNS","The NHS Multicast Notification Service, which replaces the National Events Management Service."],
-["ReSPECT","A process and form recording recommendations for emergency care and treatment."],
-["ShCR","Shared care record, held regionally."],
-["SNOMED CT","The clinical terminology used across the NHS in England."],
-["SPoA","Single point of access to the neighbourhood team."],
-["SPR","Single Patient Record, the national programme to give a single view of a person's record. Simulated here."],
-["UK Core","HL7 UK's FHIR profiles for use across the UK."],
-["Value domain","In ISO/IEC 11179, the set of permissible values for a data element."],
-["Value set","A FHIR resource defining a set of codes, here by rule over the SNOMED CT hierarchy."]
+["Access tier", "The level of SPR content a role may see: clinical, care or support."],
+["Assessment currency", "Whether a person's cohorts and risk score can be relied on: current, potentially incomplete (diagnoses awaiting reconciliation) or reassessment required (derived under a release that has since changed)."],
+["Binding", "In the catalogue, where a data element is implemented and with what fidelity."],
+["Break-glass", "Time-limited emergency access to a record without a legitimate relationship, with a mandatory reason, flagged in the audit trail."],
+["CIS2", "NHS Care Identity Service 2, the national identity service for health staff."],
+["CloudEvents", "An open specification for describing events; the event service uses a constrained version 1.0 envelope."],
+["Concept map", "A FHIR resource translating codes from one system to another, with stated equivalence."],
+["Criticality", "Whether a decision requirement is mandatory, conditional (with an authorised alternative) or desirable."],
+["Data element", "In ISO/IEC 11179, a data element concept paired with a value domain."],
+["Decision context", "In the catalogue, a decision, the data it relies on, and measured requirements for that data to be fit for purpose."],
+["Decision operability", "Whether the evidence supports a decision: supported, conditionally supported, unsupported, not assured or not applicable."],
+["Declared fidelity", "The fidelity a binding's author claims. Unassessed when nobody has claimed one; never assumed to be exact."],
+["Demonstration fault control", "A switch in the synthetic environment that makes terminology operations fail on purpose. Not present outside it."],
+["eFI and eFI2", "The electronic Frailty Index and its successor, used in GP systems to identify frailty."],
+["FHIR R4", "HL7 Fast Healthcare Interoperability Resources, release 4."],
+["Independent review", "Review by a named external, non-simulated reviewer. No assessment in this demonstration has one."],
+["INT", "Integrated neighbourhood team."],
+["ISO/IEC 11179", "The international standard for metadata registries."],
+["Lead professional", "The named practitioner who co-ordinates a person's care across teams."],
+["Legitimate relationship", "The basis on which a team may open a record: registration, care team membership, a pending referral, or consent."],
+["MDT", "Multidisciplinary team meeting."],
+["METeOR", "Australia's metadata registry, an influence on the catalogue's design."],
+["MNS", "The NHS Multicast Notification Service, which replaces the National Events Management Service."],
+["Non-compensatory", "Passing requirements cannot make up for a failed mandatory one."],
+["Not assured", "Mandatory evidence is missing, stale or unavailable, so a decision can be assured neither way."],
+["Permitted age", "How long cached terminology evidence may be used, per operation, and only from the release last seen live."],
+["Reconciliation", "Deciding whether a diagnosis found in the SPR should change the neighbourhood cohort and risk, under a versioned policy."],
+["ReSPECT", "A process and form recording recommendations for emergency care and treatment."],
+["Semantic assessment flag", "A local annotation that something could not be established, such as translation not assessed or duplicate status unknown."],
+["ShCR", "Shared care record, held regionally."],
+["SNOMED CT", "The clinical terminology used across the NHS in England."],
+["SPoA", "Single point of access to the neighbourhood team."],
+["SPR", "Single Patient Record, the national programme to give a single view of a person's record. Simulated here."],
+["Terminology release", "A versioned set of terminology content; derived mappings keep the release they were produced under."],
+["UK Core", "HL7 UK's FHIR profiles for use across the UK."],
+["Value domain", "In ISO/IEC 11179, the set of permissible values for a data element."],
+["Value set", "A FHIR resource defining a set of codes, here by rule over the SNOMED CT hierarchy."],
+["Verification", "What the evidence establishes about a declared fidelity: supported, contradicted, inconclusive or not tested."]
 ];
 
 const SVCROWS = [["app","Neighbourhood Care Coordinator","8000","The integrated neighbourhood team's working application (FastAPI, SQLAlchemy, PostgreSQL)"],["spr","Simulated Single Patient Record","8100","Federated record, central stores, tiered access, FHIR API and patient view"],["cat","Metadata catalogue","8200","ISO/IEC 11179 registry checked against the live systems"],["term","Terminology service","8300","FHIR terminology operations over SNOMED CT, ICD-10, LOINC and local codes"],["events","Event notification service","8400","Publish and subscribe for admissions, discharges and patient contributions"],["gen","PostgreSQL","internal","The neighbourhood application's database"]];
@@ -367,10 +480,12 @@ function figure(name, title) {
 function stepHTML(ch, s, i) {
   let body = s.text || "";
   if (s.html === "svc") body = `<p>Every service is built from the same Docker image and finds the others through environment variables. Without them, terminology runs in-process and no events are published, so each service also works on its own.</p><div class="scroll"><table><thead><tr><th>Service</th><th>Port</th><th>What it does</th></tr></thead><tbody>${SVCROWS.map(r => `<tr style="--c:var(--${r[0]})"><td><span class="sw"></span>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("")}</tbody></table></div>`;
+  const widget = s.html === "decision" ? decisionHTML() : (s.html === "explore-outage" || s.html === "explore-change") ? explorerHTML(s.html.slice(8)) : "";
   if (s.html === "gloss") body = `<div class="gloss"><label for="gq">Filter terms</label><br><input id="gq" type="search" placeholder="For example SPR or value"><dl id="gl"></dl></div>`;
-  const aside = `${s.try ? `<div class="try note"><strong>Try it</strong><ol>${s.try.map(t => `<li>${esc(t)}</li>`).join("")}</ol></div>` : ""}${s.why ? `<p class="why">${s.why}</p>` : ""}`;
-  const text = `<div class="stext${aside ? "" : " solo"}"><div>${s.title ? `<h3><span class="num">${i + 1}</span>${esc(s.title)}</h3>` : ""}${body}</div>${aside ? `<div class="side2">${aside}</div>` : ""}</div>`;
-  return `<section class="step card">${text}${s.shot ? figure(s.shot, s.title) : ""}</section>`;
+  const badge = s.ev ? `<span class="evb ev-${s.ev}">${esc(EVLABEL[s.ev])}</span>` : "";
+  const aside = `${s.run ? `<div class="repro"><strong>Reproduce it</strong><pre>${esc(s.run)}</pre></div>` : ""}${s.try ? `<div class="try note"><strong>Try it</strong><ol>${s.try.map(t => `<li>${esc(t)}</li>`).join("")}</ol></div>` : ""}${s.why ? `<p class="why">${s.why}</p>` : ""}`;
+  const text = `<div class="stext${aside ? "" : " solo"}"><div>${s.title ? `<h3><span class="num">${i + 1}</span>${esc(s.title)}</h3>` : ""}${badge}${body}</div>${aside ? `<div class="side2">${aside}</div>` : ""}</div>`;
+  return `<section class="step card">${text}${widget}${s.shot ? figure(s.shot, s.title) : ""}</section>`;
 }
 function sideHTML(cur) {
   const n = CH.filter(c => done[c.id]).length;
@@ -383,6 +498,7 @@ function chapter(id) {
   <div class="layout"><aside class="side card" aria-label="Chapters">${sideHTML(id)}</aside><article style="--c:var(--${ch.svc})">
   ${ch.steps.map((s, i) => stepHTML(ch, s, i)).join("")}
   <div class="cfoot"><button id="mark" class="cta ${done[id] ? "on" : "primary"}">${done[id] ? "✓ Chapter complete" : "Mark chapter complete"}</button><div class="btns">${prev ? `<a class="cta" href="#${prev.id}">← ${esc(prev.title)}</a>` : `<a class="cta" href="#start">← Tour home</a>`}${next ? `<a class="cta" href="#${next.id}">${esc(next.title)} →</a>` : ""}</div></div></article></div>`;
+  initWidgets();
   document.getElementById("mark").onclick = () => { done[id] = !done[id]; saveDone(); chapter(id); };
   document.getElementById("jump").onchange = e => { location.hash = e.target.value; };
   if (ch.steps[0].html === "gloss") {
@@ -390,6 +506,91 @@ function chapter(id) {
     const draw = () => { const t = q.value.trim().toLowerCase(); gl.innerHTML = GLOSS.filter(g => !t || (g[0] + " " + g[1]).toLowerCase().includes(t)).map(g => `<dt>${esc(g[0])}</dt><dd>${esc(g[1])}</dd>`).join("") || "<dd>No matching terms.</dd>"; };
     q.oninput = draw; draw();
   }
+}
+
+
+/* ---------- evidence labels and interactive illustrations ---------- */
+const EVLABEL = {runtime:"Runtime evidence: captured from the six running services",
+  recorded:"Recorded runtime evidence: one reproducible scenario run",
+  illustration:"Interactive illustration: computed in your browser, not connected to the system"};
+const DCN = {"NHC-DC-01":"Caseload risk stratification","NHC-DC-02":"Care plan coverage measure","NHC-DC-03":"MDT case review",
+  "NHC-DC-04":"Record access decision","NHC-DC-05":"Reconciliation of hospital diagnoses","NHC-DC-06":"Referral triage at the single point of access",
+  "NHC-DC-07":"End of life care co-ordination","NHC-DC-08":"Medicines and results review","NHC-DC-09":"Responding to hospital admission and discharge"};
+const SVCN = {DB:"Neighbourhood database",SPR:"SPR",TERM:"Terminology",EVENTS:"Events",PDS:"PDS"};
+const dsc = st => `<span class="ds ds-${String(st || "").toLowerCase().replace(/ /g, "-")}">${esc(st || "none")}</span>`;
+
+/* The rule mirrors catalogue/decision_engine.py decide(); the requirements are policy NHC-DC-05-instance v2.0.0. */
+const OUTS = ["PASS","FAIL","UNKNOWN","NOT ASSESSED","STALE","UNAVAILABLE","ASSESSMENT ERROR","NOT APPLICABLE"];
+const INDET = ["UNKNOWN","NOT ASSESSED","STALE","UNAVAILABLE","ASSESSMENT ERROR"];
+const POLICY = [
+  {id:"I1",c:"mandatory",t:"Recognised national code: native SNOMED CT, or a mapping from the terminology service"},
+  {id:"I2",c:"conditional",t:"The national code is native or an equivalent mapping",alt:"A practitioner confirms the national concept before adoption"},
+  {id:"I3",c:"mandatory",t:"A duplicate assessment has completed and found no duplicate"},
+  {id:"I4",c:"mandatory",t:"Priority condition group established by value set membership"},
+  {id:"I5",c:"mandatory",t:"Provenance recorded: source organisation, resource and original coding"},
+  {id:"I6",c:"mandatory",t:"Terminology evidence is live, or cached within its permitted age from the current release"}];
+const BASE = {I1:"PASS",I2:"PASS",I3:"FAIL",I4:"PASS",I5:"PASS",I6:"PASS"};
+let model = {...BASE};
+function decide(items) {
+  const app = items.filter(i => i.o !== "NOT APPLICABLE"), man = app.filter(i => i.c === "mandatory"), con = app.filter(i => i.c === "conditional");
+  if (!app.length) return ["Not applicable", "No requirement applies to this instance."];
+  const f = man.filter(i => i.o === "FAIL");
+  if (f.length) return ["Unsupported", `At least one mandatory requirement has failed (${f.map(i => i.id).join(", ")}). Other passing requirements cannot compensate.`];
+  const u = man.filter(i => INDET.includes(i.o));
+  if (u.length) return ["Not assured", `Mandatory evidence is missing, stale or unavailable (${u.map(i => i.id).join(", ")}), so the decision cannot be assured either way.`];
+  const cb = con.filter(i => i.o !== "PASS"), noalt = cb.filter(i => !i.alt);
+  if (noalt.some(i => i.o === "FAIL")) return ["Unsupported", "A conditional requirement has failed and no authorised alternative is defined."];
+  if (noalt.length) return ["Not assured", "A conditional requirement could not be assessed and no authorised alternative is defined."];
+  if (cb.length) return ["Conditionally supported", `Mandatory requirements are satisfied. ${cb.map(i => i.id).join(", ")} is not, so adoption may continue only through the authorised alternative: ${cb.map(i => i.alt).join("; ")}.`];
+  return ["Supported", "All applicable mandatory and conditional requirements are satisfied."];
+}
+function decisionHTML() {
+  return `<div class="widget" id="dm"><div class="scroll"><table><thead><tr><th>Requirement</th><th>Criticality</th><th>Outcome</th></tr></thead><tbody>${POLICY.map(r => `<tr><td><b class="mono">${r.id}</b> ${esc(r.t)}${r.alt ? `<div class="small" style="color:var(--muted)">Alternative: ${esc(r.alt)}</div>` : ""}</td><td>${r.c}</td><td><select data-req="${r.id}" aria-label="Outcome of ${r.id}">${OUTS.map(o => `<option ${model[r.id] === o ? "selected" : ""}>${o}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>
+  <div class="wres" id="dmres" aria-live="polite"></div><p style="margin-top:12px"><button class="cta" id="dmreset">Reset to the baseline example</button></p>
+  <p class="small" style="color:var(--muted);margin-top:8px">Supported means supported against the registered demonstration requirements. It is not a clinical safety assessment.</p></div>`;
+}
+function drawDecision() {
+  const [st, why] = decide(POLICY.map(r => ({...r, o: model[r.id]})));
+  document.getElementById("dmres").innerHTML = `<strong>Decision:</strong> ${dsc(st)}<p>${esc(why)}</p>`;
+}
+const EXPLORE = {
+  outage: [
+    {t:"Baseline", run:"SR-01", sc:["SR-01"], n:"All six services available. Reconciliation of hospital diagnoses is already unsupported on its duplicate requirement: better availability does not fix a semantic gap."},
+    {t:"One operation failing", sc:["SR-05","SR-06","SR-07","SR-11"], n:"Fault controls made a single operation fail. In each case the SPR and the application reported the operation as not assessed, never as a negative result."},
+    {t:"Stopped, compatible caches", run:"SR-12", sc:["SR-03","SR-12"], n:"The terminology service was stopped while recent evidence from the same release was cached. Cached results were used, labelled as cached, and unrelated checks continued."},
+    {t:"Stopped, empty caches", sc:["SR-02","SR-08","SR-14"], n:"With nothing cached, every original record was still returned with its coding and source; dependent assessments became unknown and adoption was deferred."},
+    {t:"Cached evidence expired", run:"SR-04", sc:["SR-04"], n:"Once cached evidence passed its permitted age, decisions that rely on it became not assured rather than keeping their earlier status."},
+    {t:"Restored", run:"SR-09", sc:["SR-09"], n:"The service came back. Pending reconciliations were reassessed automatically and the decisions returned to their baseline statuses."},
+    {t:"Event service stopped", run:"SR-13", sc:["SR-13"], n:"A different dependency: with the event service stopped, the admission and discharge decision became not assured, and nothing else changed."}],
+  change: [
+    {t:"Release 2026.1", run:"SR-09", sc:["SR-09"], n:"Restored on release 2026.1, before the frailty diagnosis was adopted."},
+    {t:"Release 2026.2", run:"SR-10", sc:["SR-10"], n:"The concept map changed after the frailty diagnosis was adopted. The adopted diagnosis was flagged and two assurance assessments became invalid."},
+    {t:"Back on 2026.1", run:"Recovered", sc:[], n:"The service returned to release 2026.1, but the adopted diagnosis remains flagged until a practitioner reassesses it, so caseload risk stratification stays unsupported."}]};
+const runFor = key => key && EV.runs.find(r => r.label.startsWith(key));
+let exState = {outage: 0, change: 0};
+function explorerHTML(k) {
+  return `<div class="widget rec" data-ex="${k}"><div class="tabs" role="group" aria-label="Operating condition">${EXPLORE[k].map((x, i) => `<button data-i="${i}" aria-pressed="${i === exState[k]}">${esc(x.t)}</button>`).join("")}</div><div class="expanel" aria-live="polite"></div>
+  <p class="small" style="color:var(--muted);margin-top:10px">Recorded on ${esc(EV.recorded)} with ${esc(EV.how)}. Your own run will carry its own timestamps.</p></div>`;
+}
+function drawExplorer(box) {
+  const k = box.dataset.ex, x = EXPLORE[k][exState[k]], run = runFor(x.run), base = runFor(k === "outage" ? "SR-01" : "SR-09");
+  box.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.i === exState[k])));
+  const svcs = run ? `<div class="svcs">${Object.entries(run.services).map(([s2, st]) => `<span class="${st === "AVAILABLE" ? "" : st === "NOT CONNECTED" ? "" : "bad"}">${esc(SVCN[s2] || s2)}: ${esc(st.toLowerCase())}</span>`).join("")}${run.terminology_release ? `<span>Release ${esc(run.terminology_release)}</span>` : ""}</div>` : "";
+  const tbl = run ? `<div class="scroll"><table><thead><tr><th>Decision</th><th>${k === "outage" ? "Baseline" : "Restored on 2026.1"}</th><th>This condition</th></tr></thead><tbody>${Object.keys(DCN).map(id => { const a = base.decisions[id], b = run.decisions[id]; return `<tr class="${a !== b ? "chg" : ""}"><td>${esc(DCN[id])}</td><td>${dsc(a)}</td><td>${dsc(b)}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="small" style="color:var(--muted)">No catalogue assessment was recorded for this condition; the scenario results below are the evidence.</p>`;
+  const sc = x.sc.map(id => EV.scenarios.find(r => r.id === id)).filter(Boolean);
+  box.querySelector(".expanel").innerHTML = `<p>${esc(x.n)}</p>${svcs}${tbl}${sc.length ? `<ul class="sc">${sc.map(r => `<li><b>${esc(r.id)}</b><strong>${esc(r.scenario)}</strong>. Expected: ${esc(r.expected)}. Observed: ${esc(r.detail)}. ${r.passed ? '<span class="ok">Behaved as expected</span>' : "<strong>Did not behave as expected</strong>"}</li>`).join("")}</ul>` : ""}`;
+}
+function initWidgets() {
+  const dm = document.getElementById("dm");
+  if (dm) {
+    dm.querySelectorAll("select").forEach(el => el.onchange = () => { model[el.dataset.req] = el.value; drawDecision(); });
+    document.getElementById("dmreset").onclick = () => { model = {...BASE}; dm.querySelectorAll("select").forEach(el => el.value = model[el.dataset.req]); drawDecision(); };
+    drawDecision();
+  }
+  document.querySelectorAll("[data-ex]").forEach(box => {
+    box.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { exState[box.dataset.ex] = +b.dataset.i; drawExplorer(box); });
+    drawExplorer(box);
+  });
 }
 
 /* ---------- home: system map ---------- */
@@ -410,6 +611,12 @@ const JOURNEYS = {
     {at:"app",hi:[["events","app"]],t:"The app creates a task for the lead professional, updates the admission count from the source and lists the person for the next MDT."},
     {at:"spr",hi:[["app","spr"]],t:"When a practitioner opens the record, the app asks the SPR for the detail under that practitioner's own legitimate relationship."},
     {at:"cat",hi:[],t:"The metadata catalogue measures whether events were actioned, carried a valid NHS number and were handled within a day."}]},
+  outage:{name:"A terminology outage",steps:[
+    {at:"term",hi:[],t:"The terminology service stops answering, or one of its operations starts failing. Its health check may still say it is running."},
+    {at:"spr",hi:[["spr","term"]],t:"The SPR still returns every original record, with code, code system, source and display, and flags what it could not establish. A failed check is never reported as no match."},
+    {at:"app",hi:[["app","spr"],["app","term"]],t:"The app shows the original diagnoses, defers adoption, records them as pending reconciliation and marks the risk assessment potentially incomplete."},
+    {at:"cat",hi:[],t:"The catalogue marks terminology-dependent requirements unavailable, or uses cached evidence within its permitted age. Dependent decisions become not assured; unrelated ones carry on."},
+    {at:"term",hi:[["app","term"]],t:"When the service returns, the app reassesses every pending reconciliation automatically. Adoption is still a practitioner's decision."}]},
   voice:{name:"A person's own words",steps:[
     {at:"app",hi:[],t:"A practitioner agrees the care plan, opening with what matters to the person in their own words."},
     {at:"spr",hi:[["app","spr"]],t:"The app publishes the plan to the SPR as a FHIR CarePlan, which the SPR versions and keeps."},
@@ -469,7 +676,7 @@ function caption() {
 function pick(k) { picked = picked === k ? null : k; refresh(); }
 function refresh() { drawMap(); caption(); }
 
-const GROUPS = [["gen","Start here","Run it and meet the cast.",["getting-started"]],["app","Neighbourhood app","The team's working application.",["overview","the-record","working-across-teams","information-governance","fhir"]],["spr","Single Patient Record","The clinical picture and the person's voice.",["spr","patient-voice"]],["term","Terminology","Shared meaning as a service.",["terminology"]],["events","Event notifications","Being told, rather than looking.",["events"]],["cat","Metadata catalogue","Governed meaning, checked.",["catalogue"]],["gen","Reference","How it fits together.",["under-the-bonnet","glossary"]]];
+const GROUPS = [["gen","Start here","Run it and meet the cast.",["getting-started"]],["app","Neighbourhood app","The team's working application.",["overview","the-record","working-across-teams","information-governance","fhir"]],["spr","Single Patient Record","The clinical picture and the person's voice.",["spr","patient-voice"]],["term","Terminology","Shared meaning as a service.",["terminology"]],["events","Event notifications","Being told, rather than looking.",["events"]],["cat","Metadata catalogue","Governed meaning, checked.",["catalogue"]],["cat","Assurance and resilience","Who assures meaning, and what happens when it cannot be established.",["who-assures-meaning","better-data-not-enough","terminology-fails","meaning-changes"]],["gen","Reference","How it fits together.",["under-the-bonnet","glossary"]]];
 function home() {
   const n = CH.filter(c => done[c.id]).length;
   view.innerHTML = `<section class="hero"><div class="hero-inner"><div><div class="kicker">Proof of concept · Integrated neighbourhood teams</div>
@@ -477,7 +684,7 @@ function home() {
   <p class="lead">Six services that show how an integrated neighbourhood team could share one record across organisations, work with a Single Patient Record, and keep the meaning of its data governed and checked.</p>
   <div class="hero-actions"><a class="cta primary" href="#getting-started">Start the tour</a><a class="cta secondary" href="#map-sec" id="tomap">See how the services connect</a></div></div>
   <div class="hero-logo"><img src="img/ahi-logo.webp" width="230" height="230" alt="Agile Health Informatics Ltd logo"></div></div></section>
-  <div class="strip"><div class="strip-grid"><div class="strip-item"><strong>Six services</strong><span>App, SPR, catalogue, terminology, events, database</span></div><div class="strip-item"><strong>Twelve chapters</strong><span>About 70 minutes end to end</span></div><div class="strip-item"><strong>40 annotated screens</strong><span>Taken from the running application</span></div><div class="strip-item"><strong>Synthetic data only</strong><span>Not for clinical use</span></div></div></div>
+  <div class="strip"><div class="strip-grid"><div class="strip-item"><strong>Six services</strong><span>App, SPR, catalogue, terminology, events, database</span></div><div class="strip-item"><strong>Sixteen chapters</strong><span>About 110 minutes end to end</span></div><div class="strip-item"><strong>__NSHOTS__ annotated screens</strong><span>Taken from the running services</span></div><div class="strip-item"><strong>Synthetic data only</strong><span>Not for clinical use</span></div></div></div>
   <main class="home">
   <section class="sec" id="map-sec"><h2>How the services work together</h2><p class="lede">Play a journey to watch an event travel between the services one step at a time, or select any service to read what it does.</p>
   <div class="card mapcard"><div class="mapbar"><h3>System map</h3><span class="btns">${Object.entries(JOURNEYS).map(([k, j]) => `<button class="cta" data-j="${k}">${esc(j.name)}</button>`).join("")}</span></div>
@@ -485,7 +692,7 @@ function home() {
   <div class="mapfoot"><div id="cap" aria-live="polite"></div><div class="btns" id="stepbtns"></div></div></div></section>
   <section class="sec"><h2>Chapters</h2><p class="lede">${n ? `${n} of ${CH.length} complete. ` : ""}Each chapter pairs annotated screenshots with the exact steps to try it yourself. Select a numbered marker or its caption to see what it points to, and select a screenshot to enlarge it.</p>
   ${GROUPS.map(g => `<div class="group" style="--c:var(--${g[0]})"><div class="group-head"><h3><span class="sw"></span>${g[1]}</h3><p>${g[2]}</p></div><div class="cards">${g[3].map(id => { const c = CH.find(x => x.id === id), k = CH.indexOf(c); return `<a class="card card-link" href="#${id}"><span class="rk">${c.mins ? `Chapter ${k + 1} · ${c.mins} minutes` : "Reference"}</span><h3>${esc(c.title)}</h3><p>${esc(c.intro.split(". ")[0])}.</p><span class="action">${done[id] ? '<span class="done">✓ Complete</span> · Revisit →' : (c.mins ? "Start chapter →" : "Open →")}</span></a>`; }).join("")}</div></div>`).join("")}</section>
-  <section class="sec"><div class="note"><strong>Before you start.</strong> The tour shows the application as it runs on a laptop with Docker. Every person, team and record is synthetic, and the simulated SPR, terminology and event services stand in for national services without representing their designs. <a href="#under-the-bonnet">Read what it is not</a>.</div></section>
+  <section class="sec"><div class="note"><strong>Before you start.</strong> The tour shows the application as it runs on a laptop with Docker. Every person, team and record is synthetic, and the simulated SPR, terminology and event services stand in for national services without representing their designs. <a href="#under-the-bonnet">Read what it is not</a>.</div><div class="note" style="margin-top:14px"><strong>Three kinds of evidence.</strong> Each step in chapters 13 to 16 is labelled. <span class="evb ev-runtime">Runtime evidence</span> is a screenshot captured from the six running services. <span class="evb ev-recorded">Recorded runtime evidence</span> comes from one reproducible scenario run, with the commands to repeat it. <span class="evb ev-illustration">Interactive illustration</span> is computed in your browser to explain a rule and is not connected to any running system.</div></section>
   </main>`;
   document.querySelectorAll("[data-j]").forEach(b => b.onclick = () => { jname = b.dataset.j; jstep = -1; picked = null; refresh(); });
   document.getElementById("tomap").onclick = e => { e.preventDefault(); document.getElementById("map-sec").scrollIntoView({behavior: "smooth"}); };

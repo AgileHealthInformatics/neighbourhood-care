@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Event notifications{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Event notifications</h1><p class="muted">Lightweight notifications from the event notification service: what happened, to whom, and where the detail is held. Each is turned into action for the person's lead professional. Clinical detail is not fetched with system credentials; it is seen when a practitioner opens the record through their own relationship.</p></div></div>
+<div class="page-head"><div><h1>Event notifications</h1><p class="muted">Lightweight notifications from the event notification service: what happened, to whom, and where the detail is held. Each is assigned to the person's lead professional as a task, then tracked through acknowledgement and completion; unacknowledged tasks are escalated after a day. Clinical detail is not fetched with system credentials; it is seen when a practitioner opens the record through their own relationship.</p></div></div>
 <section class="card">
   <h2>Subscription</h2>
   {% if status.registered_at %}
@@ -12,7 +12,7 @@
 </section>
 <section class="card flush">
 <table>
-  <thead><tr><th>Received</th><th>Event</th><th>Person</th><th>Occurred</th><th>Action taken</th><th>Status</th></tr></thead>
+  <thead><tr><th>Received</th><th>Event</th><th>Person</th><th>Occurred</th><th>Action taken</th><th>Lifecycle</th></tr></thead>
   <tbody>
   {% for e in items %}
   <tr>
@@ -21,7 +21,10 @@
     <td>{% if e.patient and basis[e.id] %}<a href="/patients/{{ e.patient_id }}">{{ e.patient.full_name }}</a>{% elif e.patient %}<span class="restricted">Restricted record</span>{% endif %}<div class="mono small muted">{{ e.nhs_number|nhs }}</div></td>
     <td class="small">{{ e.occurred_at|dt }}</td>
     <td class="small">{{ e.action_taken }}</td>
-    <td><span class="status {{ 'completed' if e.status == 'Actioned' else 'declined' }}">{{ e.status }}</span></td>
+    <td>{% if e.task_id %}{% set steps = ['Received', 'Assigned', 'Acknowledged', 'Completed'] %}{% set reached = steps.index(e.status) if e.status in steps else 1 %}
+      <div class="ev-lifecycle">{% for st in steps %}<span class="{{ 'on' if loop.index0 <= reached else '' }}">{{ st }}</span>{% endfor %}{% if e.status == 'Escalated' %}<span class="bad">Escalated</span>{% endif %}</div>
+      {% if e.task and e.task.outcome %}<div class="small muted">Outcome: {{ e.task.outcome }}</div>{% endif %}
+      {% else %}<span class="status declined">{{ e.status }}</span>{% endif %}</td>
   </tr>
   {% else %}<tr><td colspan="6" class="muted">No events yet. Simulate a hospital admission from the SPR console.</td></tr>{% endfor %}
   </tbody>
