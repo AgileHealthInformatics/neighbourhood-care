@@ -44,11 +44,15 @@ def test_terminology_api_and_remote_client():
     with TestClient(term_app) as c:
         term_client.set_client(c)
         try:
-            assert term_client.subsumes("59621000", "38341003") == "subsumed-by"
-            assert term_client.translate(T.ICD10, "E11.9")["match"][0]["concept"]["code"] == "44054006"
-            assert term_client.classify("13645005") == "COPD"
-            assert term_client.validate_code(T.SNOMED, "44054006")["result"]
-            assert not term_client.validate_code(T.SNOMED, "123456789")["result"]
+            # Changed expectation (semantic assurance iteration): operations return a typed TerminologyResult that
+            # separates whether the operation completed (status) from what the terminology said (value).
+            assert term_client.subsumes("59621000", "38341003").value == "subsumed-by"
+            tr = term_client.translate(T.ICD10, "E11.9")
+            assert tr.ok and tr.source == "live" and tr.value["match"][0]["concept"]["code"] == "44054006"
+            assert tr.release == T.RELEASE
+            assert term_client.classify("13645005").value == "COPD"
+            assert term_client.validate_code(T.SNOMED, "44054006").value["result"]
+            assert not term_client.validate_code(T.SNOMED, "123456789").value["result"]
             for path in ["/", "/hierarchy", "/valueset/condition-group-mental-health", "/conceptmap/icd10-to-snomed",
                          "/fhir/metadata", "/fhir/ValueSet/$expand?url=" + T.BASE + "/ValueSet/condition-group-cvd"]:
                 assert c.get(path).status_code == 200, path
@@ -137,7 +141,8 @@ def test_hospital_admission_becomes_action(wired):
     assert "published" in r.text.lower()
     with SessionLocal() as db:
         row = db.query(m.EventInbox).filter_by(nhs_number=nhs, event_type="hospital-admission").order_by(m.EventInbox.id.desc()).first()
-        assert row and row.status == "Actioned"
+        # Changed expectation: creating a task is assignment, not completion of the action ("Actioned" before).
+        assert row and row.status == "Assigned" and row.task_id and row.assigned_at
         p = db.get(m.Patient, pid)
         assert p.nel_admissions_12m == before + 1
         assert any(t.source == "Event" and t.title.startswith("Admitted to hospital") for t in p.tasks)
@@ -152,7 +157,8 @@ def test_hospital_admission_becomes_action(wired):
         rep = checks.run()
         assert [b for b in rep.bindings if b.impl == "EVENTS" and b.status == "ok"]
         dc9 = {q.requirement: q for q in rep.requirements if q.context == "NHC-DC-09"}
-        assert dc9["R1"].met and dc9["R2"].met
+        assert dc9["R1"].outcome == "PASS" and dc9["R2"].outcome == "PASS" and dc9["R3"].outcome == "PASS"
+        assert dc9["R5"].outcome in ("NOT APPLICABLE", "PASS")
     finally:
         checks.EVENTS_SOURCE = checks._events_default
 
@@ -169,7 +175,7 @@ def test_inbox_rules(wired):
     ev, spr, ncc = wired
     assert ncc.post("/events/inbox", json=_event("x1"), headers={"X-Subscription-Token": "wrong"}).status_code == 401
     r = ncc.post("/events/inbox", json=_event("x2", nhs="9990000026"), headers={"X-Subscription-Token": TOKEN}).json()
-    assert r["status"] in ("Not on caseload", "Actioned")
+    assert r["status"] in ("Not on caseload", "Assigned")
     assert ncc.post("/events/inbox", json=_event("x2", nhs="9990000026"), headers={"X-Subscription-Token": TOKEN}).json()["status"] == "duplicate"
     ncc.cookies.clear()
     with SessionLocal() as db:

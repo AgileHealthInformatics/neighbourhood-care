@@ -90,10 +90,70 @@ class SprView:
     not_in_neighbourhood: list = field(default_factory=list)
     patient_notes: list = field(default_factory=list)
     source_counts: dict = field(default_factory=dict)
+    semantic_limited: int = 0
 
 
 def _src(res: dict) -> tuple[str, str]:
     return SOURCE_LABELS.get(res.get("meta", {}).get("source", ""), ("?", "Unknown source"))
+
+
+EXT_MAPPING = "https://spr.example/StructureDefinition/semantic-mapping"
+EXT_ASSESSMENT = "https://spr.example/StructureDefinition/semantic-assessment"
+SEMANTIC_LIMIT_FLAGS = {"terminology-unavailable", "translation-not-assessed", "duplicate-status-unknown",
+                        "validation-not-assessed", "terminology-version-mismatch", "cached-translation"}
+
+
+def _ext_values(res: dict, url: str) -> Optional[dict]:
+    for e in res.get("extension", []):
+        if e.get("url") == url:
+            return {x["url"]: next(v for k, v in x.items() if k.startswith("value")) for x in e.get("extension", [])}
+    return None
+
+
+def p_reconciliations(p: m.Patient) -> list:
+    from sqlalchemy.orm import object_session
+    s = object_session(p)
+    if s is None:
+        return []
+    from sqlalchemy import select
+    return list(s.scalars(select(m.ConditionReconciliation).where(m.ConditionReconciliation.patient_id == p.id)))
+
+
+def condition_item(res: dict) -> dict:
+    """Flatten an SPR Condition. The original coding is authoritative; a national code, if any, is either the
+    native SNOMED CT code or the mapping target recorded with its provenance in the semantic-mapping extension."""
+    primary = res["code"]["coding"][0]
+    system = {SNOMED: "SNOMED CT", ICD10: "ICD-10"}.get(primary["system"], "Local code")
+    mapping = _ext_values(res, EXT_MAPPING)
+    assessment = _ext_values(res, EXT_ASSESSMENT) or {}
+    if primary["system"] == SNOMED:
+        snomed, snomed_display = primary["code"], primary.get("display")
+    elif mapping:
+        snomed, snomed_display = mapping["target"]["code"], mapping["target"].get("display")
+    else:
+        snomed = snomed_display = None
+    short, long = _src(res)
+    return {"id": res["id"], "display": res["code"].get("text", primary.get("display")), "system": system,
+            "system_url": primary["system"], "code": primary["code"], "original_display": primary.get("display"),
+            "snomed": snomed, "snomed_display": snomed_display, "mapping": mapping,
+            "duplicate": assessment.get("outcome"), "source": short, "source_long": long,
+            "hospital": res.get("meta", {}).get("source", "") != "https://spr.example/source/gp-connect",
+            "date": res.get("recordedDate", ""), "flags": [(t["code"], t["display"]) for t in res.get("meta", {}).get("tag", [])]}
+
+
+def get_condition(user: m.Practitioner, p: m.Patient, basis: str, rid: str) -> tuple[Optional[dict], str]:
+    """Retrieve one source diagnosis from the SPR, so a reconciliation acts on what the SPR holds rather than on
+    a code and display submitted by a browser."""
+    try:
+        r = client().get(f"/fhir/Condition/{rid}", headers=_headers(user, basis))
+    except httpx.HTTPError as exc:
+        return None, f"SPR unavailable ({exc.__class__.__name__})."
+    if r.status_code != 200:
+        return None, f"The SPR did not return Condition/{rid} (HTTP {r.status_code})."
+    res = r.json()
+    if res.get("subject", {}).get("identifier", {}).get("value", "").replace(" ", "") != p.nhs_number:
+        return None, "The source diagnosis does not belong to this person."
+    return res, ""
 
 
 def fetch(user: m.Practitioner, p: m.Patient, basis: str) -> SprView:
@@ -110,6 +170,7 @@ def fetch(user: m.Practitioner, p: m.Patient, basis: str) -> SprView:
 
     v = SprView(ok=True, tier=tier_for(user), fetched_at=datetime.now().replace(microsecond=0))
     local_codes = {c.snomed_code for c in p.conditions}
+    adopted = {r.source_resource_id for r in p_reconciliations(p) if r.status == "Adopted"}
     for e in r.json().get("entry", []):
         res = e["resource"]
         rt = res["resourceType"]
@@ -117,17 +178,13 @@ def fetch(user: m.Practitioner, p: m.Patient, basis: str) -> SprView:
         if rt != "OperationOutcome":
             v.source_counts[long] = v.source_counts.get(long, 0) + 1
         if rt == "Condition":
-            codings = res["code"]["coding"]
-            primary = codings[0]
-            snomed = next((c for c in codings if c["system"] == SNOMED), None)
-            system = {SNOMED: "SNOMED CT", ICD10: "ICD-10"}.get(primary["system"], "Local code")
-            flags = [(t["code"], t["display"]) for t in res.get("meta", {}).get("tag", [])]
-            item = {"display": res["code"].get("text", primary.get("display")), "system": system, "code": primary["code"],
-                    "snomed": snomed["code"] if snomed else None, "snomed_display": snomed["display"] if snomed else None,
-                    "source": short, "source_long": long, "date": res.get("recordedDate", ""), "flags": flags}
+            item = condition_item(res)
             v.conditions.append(item)
-            dup = any(f[0] == "possible-duplicate" for f in flags)
-            if snomed and not dup and snomed["code"] not in local_codes:
+            if item["flags"] and any(f[0] in SEMANTIC_LIMIT_FLAGS for f in item["flags"]):
+                v.semantic_limited += 1
+            dup = item["duplicate"] == "possible-duplicate"
+            if item["hospital"] and not dup and (item["snomed"] is None or item["snomed"] not in local_codes) \
+                    and item["id"] not in adopted:
                 v.not_in_neighbourhood.append(item)
         elif rt == "MedicationStatement":
             v.medicines.append({"name": res["medicationCodeableConcept"]["text"], "dose": res.get("dosage", [{}])[0].get("text", ""),

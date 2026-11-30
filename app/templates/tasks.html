@@ -2,7 +2,7 @@
 {% from "macros.html" import due %}
 {% block title %}Tasks{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Tasks</h1><p class="muted">Actions arising from care plans, referrals and MDT discussions.</p></div></div>
+<div class="page-head"><div><h1>Tasks</h1><p class="muted">Actions arising from care plans, referrals, MDT discussions and event notifications. A task raised by an event is acknowledged, then completed with a recorded outcome: creating a task is not the same as doing what the event required.</p></div></div>
 <nav class="tabs">
   <a href="?scope=team&show={{ show }}" class="{{ 'on' if scope == 'team' }}">{{ user.team.name }}</a>
   <a href="?scope=mine&show={{ show }}" class="{{ 'on' if scope == 'mine' }}">Assigned to me</a>
@@ -21,7 +21,10 @@
       <td class="small">{{ t.assignee.name if t.assignee else 'Unassigned' }}</td>
       <td class="small">{{ t.source }}</td>
       <td>{% if t.status == 'Done' %}<span class="muted">Done</span>{% else %}{{ due(t.due_date) }}{% endif %}</td>
-      <td>{% if t.status == 'Open' %}<form method="post" action="/tasks/{{ t.id }}/complete"><button class="btn small ghost">Done</button></form>{% endif %}</td>
+      <td>{% if t.status == 'Open' %}
+        {% if t.source == 'Event' and not t.acknowledged_at %}<form method="post" action="/tasks/{{ t.id }}/acknowledge" style="margin-bottom:.3rem"><button class="btn small ghost">Acknowledge</button></form>{% elif t.acknowledged_at %}<div class="small muted">Acknowledged {{ t.acknowledged_at|dt }}</div>{% endif %}
+        <form method="post" action="/tasks/{{ t.id }}/complete" class="row-form">{% if t.source == 'Event' %}<input name="outcome" placeholder="What was done" aria-label="Outcome" required style="max-width:12rem">{% endif %}<button class="btn small ghost">Done</button></form>
+      {% elif t.outcome %}<div class="small muted">{{ t.outcome }}</div>{% endif %}</td>
     </tr>
   {% else %}<tr><td colspan="6" class="muted">Nothing to do here.</td></tr>{% endfor %}
   </tbody>

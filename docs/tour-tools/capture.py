@@ -63,6 +63,20 @@ def cap(pg, name, url=None, at=None, spots=(), offset=84, full=False):
     print(f"  {name}: {len(found)} hotspots")
     json.dump({"nhs": NHS, "pid": PID, "shots": MANIFEST}, open(os.path.join(HERE, "manifest.json"), "w"), indent=1)
 
+def recheck(label):
+    httpx.post(f"{CAT}/recheck", data={"label": label}, follow_redirects=True, timeout=90)
+
+def resource_id(pg, code):
+    """The SPR resource id of the reconciliation candidate carrying this source code."""
+    pg.goto(f"{APP}/patients/{PID}"); pg.wait_for_load_state("networkidle")
+    for item in pg.locator(".recon-item").all():
+        if code in item.inner_text():
+            v = item.locator("input[name=resource_id]").first
+            if v.count():
+                return v.get_attribute("value")
+    print(f"  ! no reconciliation candidate for {code}")
+    return None
+
 def login(pg, pid):
     pg.request.post(f"{APP}/login", form={"practitioner_id": str(pid)})
 
@@ -173,13 +187,14 @@ def main():
         cap(pg, "spr_panel", f"{APP}/patients/{PID}", at="#spr", spots=[
             (".spr-card .card-head span", "Access tier and the relationship asserted"),
             (".spr-card >> text=ShCR >> nth=0", "Every item shows its source"),
-            (".spr-card >> text=Possible duplicate", "Probable duplicate across coding schemes"),
-            (".spr-card .recon, .spr-card >> text=In the SPR but not", "Diagnoses to reconcile into the neighbourhood record"),
+            (".recon >> text=Hospital diagnoses to reconcile", "Hospital diagnoses awaiting reconciliation"),
             ("text=Open the person's view", "The person's own view of their record")])
+        cap(pg, "spr_conditions", at="text=Conditions across sources", spots=[
+            ("text=Conditions across sources", "Conditions from every source, with provenance"),
+            (".dq.possible-duplicate >> nth=0", "Probable duplicate across coding schemes")])
         pg.request.post(f"{APP}/spr/publish-all")
         cap(pg, "spr_console", f"{SPR}/", spots=[("h1", "Simulated SPR console"),
-                                                ("text=Simulate a hospital event", "Simulate an admission or discharge"),
-                                                ("text=Tiered access", "What each access tier may see")])
+                                                ("h2:has-text('Semantic interpretation')", "Terminology state and semantic flags")])
 
         # 8. Patient voice
         cap(pg, "patient_view", f"{SPR}/patient-view/{NHS}", spots=[
@@ -218,10 +233,14 @@ def main():
         pg.locator("summary:has-text('As delivered')").first.click()
         cap(pg, "events_detail", at="h2:has-text('Recent events')", spots=[
             ("h2:has-text('Recent events')", "Each event as published"),
-            ("details[open] pre", "The payload as the subscriber receives it"), ("text=Filtering used for matching", "Filtering object, used for matching then removed"),
-            ("text=/delivered|attempt/i >> nth=0", "Delivery log")])
+            ("details[open] pre", "The payload as the subscriber receives it"), ("text=Filtering used for matching", "Filtering object, used for matching then removed")])
         cap(pg, "app_events", f"{APP}/events", spots=[("h2:has-text('Subscription')", "The app's subscription"),
-                                                      ("tbody tr >> nth=0", "Event received and turned into action")])
+                                                      (".ev-lifecycle >> nth=0", "Received, assigned, acknowledged, completed")])
+        login(pg, 8)  # Femi Adeyemi, Irene's lead professional, who is assigned the event task
+        cap(pg, "event_task", f"{APP}/tasks?scope=mine", spots=[
+            ("button:has-text('Acknowledge') >> nth=0", "The assignee acknowledges the event task"),
+            ("input[name=outcome] >> nth=0", "Completion requires a recorded outcome")])
+        login(pg, 5)
         cap(pg, "admission_task", f"{APP}/patients/{PID}", at="#tasks", spots=[
             ("#tasks >> text=/admi/i >> nth=0", "Task for the lead professional")])
         httpx.post(f"{SPR}/console/hospital-event", data={"nhs": NHS, "event": "discharge", "reason": ""})
@@ -248,6 +267,110 @@ def main():
                                                                ("h2:has-text('schema coverage')", "Every database column described, or reported")])
         cap(pg, "cat_issues", f"{CAT}/issues", spots=[("h1", "Authored and detected issues")])
         cap(pg, "cat_exports", f"{CAT}/exports", spots=[("text=/Sparx/ >> nth=0", "CSV for import into Sparx EA")])
+
+        # 13. Who assures meaning?
+        recheck("Baseline: all services available")
+        cap(pg, "cat_overview", f"{CAT}/", spots=[
+            ("text=Infrastructure operating state", "What each service is doing now"),
+            ("h2:has-text('Decision operability')", "Each decision with its own status, never a score")])
+        cap(pg, "cat_assurance_dims", f"{CAT}/", at="h2:has-text('Semantic assurance')", spots=[
+            ("h2:has-text('Semantic assurance')", "Declared, verified and reviewed are separate"),
+            ("text=/exact claims without/ >> nth=0", "Exact claims with no supporting verification")])
+        cap(pg, "cat_assurance", f"{CAT}/assurance", spots=[("h1", "Every binding on three dimensions"),
+                                                           ("text=/All reviewers in this demonstration/", "Synthetic reviewers: never independent review"),
+                                                           ("text=/Unverified exact claim/ >> nth=0", "Exact claims with no supporting verification")])
+        cap(pg, "cat_binding", f"{CAT}/bindings/NHC-BND-0018", spots=[
+            ("text=\"Declared fidelity\"", "What the author declares"),
+            ("text=\"Verification\"", "What the evidence establishes"),
+            ("text=\"Review\"", "Who has scrutinised it"),
+            ("h2:has-text('Registration')", "Declared by a named (synthetic) steward")])
+        cap(pg, "cat_binding_assess", at="h2:has-text('Assurance assessments')", spots=[
+            ("h2:has-text('Assurance assessments')", "Assessments, each with method and evidence"),
+            ("h2:has-text('Review history')", "Who reviewed it, and in what role")])
+        cap(pg, "cat_reviews", f"{CAT}/reviews", spots=[("text=/Simulated separation of duties/", "Synthetic reviewers, separation of duties enforced"),
+                                                       ("text=Contested >> nth=0", "Contested claims are kept alongside the declaration")])
+
+        # 14. When better data is not enough
+        cap(pg, "cat_dc05", f"{CAT}/contexts/NHC-DC-05", spots=[
+            ("h1", "Reconciliation of hospital diagnoses"),
+            (".ds >> nth=0", "Unsupported, because one mandatory requirement fails"),
+            (".crit-mandatory >> nth=0", "Each requirement carries its criticality")])
+        cap(pg, "cat_dependencies", f"{CAT}/dependencies", spots=[("h1", "Which decisions depend on which services")])
+        login(pg, 5)
+        cap(pg, "record_reconcile", f"{APP}/patients/{PID}", at=".recon", spots=[
+            (".recon >> text=Hospital diagnoses to reconcile", "Each hospital diagnosis is assessed individually"),
+            (".recon-item .decision >> nth=0", "Its own decision status"),
+            (".recon-item .evidence >> nth=0", "Requirements and outcomes, with evidence")])
+        cap(pg, "record_currency", f"{APP}/patients/{PID}", at=".currency", offset=200, spots=[
+            (".currency", "Whether cohorts and risk can be relied on")])
+
+        # 15. When the terminology service fails (demonstration fault control; the scenario script stops the service)
+        httpx.post(f"{TERM}/demo/faults", data={"operation": "all", "mode": "unavailable"})
+        for svc in (SPR, APP, CAT):
+            httpx.post(f"{svc}/demo/terminology-cache", json={"action": "clear"})
+        cap(pg, "term_demo_fault", f"{TERM}/demo", spots=[
+            ("h1", "Demonstration controls only"),
+            ("h2:has-text('Operations')", "Every operation returning 503")])
+        cap(pg, "spr_semantic", f"{SPR}/", at="h2:has-text('Semantic interpretation')", spots=[
+            ("h2:has-text('Semantic interpretation')", "The SPR reports what it could not establish"),
+            ("text=terminology-unavailable >> nth=0", "Local semantic assessment flags")])
+        cap(pg, "record_outage", f"{APP}/patients/{PID}", at="#spr", spots=[
+            (".spr-card .card-head span", "Clinical data still returned"),
+            ("text=/Translation could not be performed/ >> nth=0", "Interpretation not established, and said so"),
+            ("text=/Record as pending reconciliation/ >> nth=0", "Adoption deferred, original diagnosis still visible")])
+        frailty = resource_id(pg, "RGH-DX-0457")
+        if frailty:
+            pg.request.post(f"{APP}/patients/{PID}/spr/adopt-condition", form={"resource_id": frailty})
+        cap(pg, "record_pending", f"{APP}/patients/{PID}", at=".currency", offset=200, spots=[
+            (".currency", "Potentially incomplete")])
+        cap(pg, "record_pending_item", at=".recon-item:has-text('RGH-DX-0457')", offset=120, spots=[
+            (".pill-rec >> text=Pending reconciliation >> nth=0", "Recorded for reassessment, not adopted")])
+        recheck("Terminology unavailable (demonstration fault)")
+        cap(pg, "cat_resilience", f"{CAT}/resilience", spots=[
+            ("h2:has-text('Terminology service')", "State of the terminology service"),
+            ("h2:has-text('Decisions affected now')", "Decisions affected now")])
+
+        # Recovery
+        httpx.post(f"{TERM}/demo/faults", data={"operation": "all", "mode": "normal"})
+        httpx.get(f"{SPR}/demo/terminology-cache"); httpx.get(f"{APP}/api/resilience")
+        httpx.post(f"{APP}/resilience/run", timeout=60)
+        cap(pg, "record_recovered", f"{APP}/patients/{PID}", at=".recon", spots=[
+            (".pill-rec >> nth=0", "Reassessed automatically when the service returned")])
+        recheck("Terminology restored")
+        if frailty:
+            pg.request.post(f"{APP}/patients/{PID}/spr/adopt-condition", form={"resource_id": frailty, "confirm_mapping": "1"})
+        recheck("Frailty diagnosis adopted")
+        cap(pg, "cat_dc05_policy", f"{CAT}/contexts/NHC-DC-05", at="h2:has-text('Individual decision policy')", spots=[
+            ("h2:has-text('Individual decision policy')", "The versioned policy each instance decision uses"),
+            ("h3:has-text('Instance decisions')", "Decisions recorded by the application, with release and policy")])
+
+        # 16. When meaning changes
+        httpx.post(f"{TERM}/demo/release", data={"release": "2026.2"})
+        httpx.post(f"{APP}/resilience/run", timeout=60)
+        cap(pg, "term_demo_release", f"{TERM}/demo", at="h2:has-text('Served content')", spots=[
+            ("h2:has-text('Served content')", "Release 2026.2: new subset and concept map versions")])
+        cap(pg, "term_map_v2", f"{TERM}/conceptmap/riverside-general-to-snomed", spots=[
+            ("text=RGH-DX-0457", "Frailty mapping is now inexact"),
+            ("text=/2[.]0[.]0/ >> nth=0", "Concept map version 2.0.0")])
+        cap(pg, "record_reassess", f"{APP}/patients/{PID}", at=".currency", offset=200, spots=[
+            (".currency", "An adopted diagnosis now needs review"),
+])
+        cap(pg, "record_reassess_history", at="h3:has-text('Reconciliation history')", spots=[
+            ("h3:has-text('Reconciliation history')", "Every reconciliation decision is kept"),
+            (".pill-rec >> text=Reassessment required >> nth=0", "Flagged, not silently changed")])
+        recheck("Terminology release 2026.2")
+        runs = httpx.get(f"{CAT}/api/assessments/history").json()
+        ids = {r["label"]: r["id"] for r in runs}
+        a, b2 = ids.get("Frailty diagnosis adopted"), ids.get("Terminology release 2026.2")
+        cap(pg, "cat_history", f"{CAT}/history?a={a}&b={b2}" if a and b2 else f"{CAT}/history", spots=[
+            ("h2:has-text('Comparing')", "The same clinical data, two releases"),
+            ("tr[style] >> nth=0", "Changed although the clinical data did not")])
+        cap(pg, "cat_history_outcomes", at="h3:has-text('Requirement outcomes that changed')", spots=[
+            ("h3:has-text('Requirement outcomes that changed')", "Requirement outcomes that changed")])
+        cap(pg, "cat_impact", f"{CAT}/dependencies", at="h2:has-text('Terminology change impact')", spots=[
+            ("h2:has-text('Terminology change impact')", "What the release change invalidated")])
+        httpx.post(f"{TERM}/demo/release", data={"release": "2026.1"})
+        httpx.post(f"{APP}/resilience/run", timeout=60)
         b.close()
     json.dump({"nhs": NHS, "pid": PID, "shots": MANIFEST}, open(os.path.join(HERE, "manifest.json"), "w"), indent=1)
 

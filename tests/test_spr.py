@@ -101,10 +101,16 @@ def test_reconcile_condition_from_spr(client):
                     break
     assert target, "seed should contain a hospital diagnosis missing from the neighbourhood record"
     pid, cond = target
-    r = c.post(f"/patients/{pid}/spr/adopt-condition", data={"snomed_code": cond["snomed"], "display": cond["snomed_display"]})
-    assert "added from the SPR" in r.text
+    # Changed expectation: the server no longer accepts a browser-submitted code and display; it retrieves the
+    # referenced source diagnosis from the SPR and applies the reconciliation policy.
+    assert c.post(f"/patients/{pid}/spr/adopt-condition", data={"snomed_code": "44054006", "display": "x"}).status_code == 400
+    r = c.post(f"/patients/{pid}/spr/adopt-condition", data={"resource_id": cond["id"], "confirm_mapping": "1"})
+    assert r.status_code == 200
     with SessionLocal() as db:
-        assert any(x.snomed_code == cond["snomed"] for x in db.get(m.Patient, pid).conditions)
+        rec = db.query(m.ConditionReconciliation).filter_by(patient_id=pid, source_resource_id=cond["id"]).one()
+        adopted = any(x.reconciliation_id == rec.id for x in db.get(m.Patient, pid).conditions)
+        assert (rec.status == "Adopted") == adopted
+        assert rec.policy_version.startswith("NHC-DC-05-instance") and rec.source_code == cond["code"]
 
 
 def test_unknown_to_spr_degrades_gracefully(client):

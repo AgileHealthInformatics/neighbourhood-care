@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "macros.html" import fid, vf, rv, bnd %}
+{% block title %}Review queue{% endblock %}
+{% block content %}
+<h1>Review queue</h1>
+<p class="muted" style="max-width:900px">Assessments awaiting review, and contested fidelity claims. The workflow enforces separation of duties: an assessor cannot review their own assessment, and the steward who declared a fidelity cannot approve it.</p>
+<div class="alert">Simulated separation of duties. The reviewers below are synthetic users. A review by one of them is recorded as peer review, never as independent review.</div>
+<section class="card flush"><table><thead><tr><th>Assessment</th><th>Binding</th><th>Claim and outcome</th><th>Review</th><th>Why it is here</th></tr></thead><tbody>
+{% for x in queue %}<tr><td class="mono small">{{ x.a.id }}</td><td>{{ bnd(x.a.binding) }}<div class="small muted">{{ BINDINGS[x.a.binding][0].name }}</div></td>
+<td>{{ fid(x.a.claimed_fidelity) }} {{ vf(x.a.outcome) }}<div class="small">{{ x.a.finding }}</div></td><td>{{ rv(x.status) }}</td>
+<td class="small">{% if x.contested %}Contested{% for r in x.reviews if r.decision != 'accept' %}: {{ r.comment }}{% endfor %}{% else %}Not yet reviewed by anyone other than the assessor{% endif %}</td></tr>{% endfor %}
+</tbody></table></section>
+<section class="card"><h2>Register a review</h2>
+<form method="post" action="/reviews" class="filters">
+<label>Assessment<select name="assessment">{% for a in AC.ASSESSMENTS %}<option value="{{ a.id }}">{{ a.id }} · {{ a.binding }} · {{ a.claimed_fidelity }} ({{ a.outcome }})</option>{% endfor %}</select></label>
+<label>Reviewer<select name="reviewer">{% for p in AC.PARTICIPANTS if p.id != 'NHC-AP-90' %}<option value="{{ p.id }}">{{ p.name }}, {{ p.role }} (synthetic)</option>{% endfor %}</select></label>
+<label>Decision<select name="decision"><option>accept</option><option>challenge</option><option>reject</option></select></label>
+<label style="flex:1">Reason<input name="comment" required minlength="10" style="width:100%"></label>
+<button class="btn">Record review</button></form></section>
+<section class="card"><h2>All reviews</h2><table><thead><tr><th>Id</th><th>Assessment</th><th>Reviewer</th><th>Decision</th><th>Comment</th><th>Date</th></tr></thead><tbody>
+{% for x in reviews|reverse %}<tr><td class="mono small">{{ x.id }}</td><td class="mono small">{{ x.assessment }}</td><td class="small">{{ AC.PEOPLE[x.reviewer].name }}{% if x.simulated %} <span class="pill">simulated</span>{% endif %}</td><td>{{ x.decision }}</td><td class="small">{{ x.comment }}</td><td class="small">{{ x.date }}</td></tr>{% endfor %}
+</tbody></table></section>
+<section class="card"><h2>Roles</h2><ul class="small">{% for k, v in ASSURANCE_ROLES.items() %}<li><strong>{{ k }}</strong>: {{ v }}</li>{% endfor %}</ul></section>
+{% endblock %}

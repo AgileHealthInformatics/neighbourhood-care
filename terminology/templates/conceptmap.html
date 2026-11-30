@@ -3,7 +3,7 @@
 {% block content %}
 <p class="small"><a href="/">Browse</a></p>
 <h1>{{ cm.title }}</h1>
-<p class="mono small">{{ cm.url }}</p><p>{{ cm.description }}</p>
+<p class="mono small">{{ cm.url }} · version <strong>{{ cm.version }}</strong> · status {{ cm.status }} · {{ T.RELEASES[T.RELEASE].label }}</p><p>{{ cm.description }}</p>
 {% for g in cm.group %}
 <section class="card"><table><thead><tr><th>Source code</th><th>Target</th><th>Equivalence (FHIR R4)</th><th>Note</th></tr></thead><tbody>
 {% for el in g.element %}{% for t in el.target %}<tr><td><span class="mono">{{ el.code }}</span> {{ el.display }}</td><td>{% if t.code %}<a href="/?code={{ t.code }}" class="mono">{{ t.code }}</a> {{ t.display }}{% else %}<span class="muted">none</span>{% endif %}</td>

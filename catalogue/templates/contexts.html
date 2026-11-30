@@ -1,16 +1,14 @@
 {% extends "base.html" %}
-{% from "macros.html" import met, bar %}
+{% from "macros.html" import ds, oc, crit %}
 {% block title %}Decision contexts{% endblock %}
 {% block content %}
 <h1>Decision contexts</h1>
-<p class="muted" style="max-width:900px">Data quality depends on purpose. Each context names a care decision, the data elements it relies on, and what "good enough" means for that decision. The catalogue measures each requirement against the data.</p>
-{% for dc in C.DECISION_CONTEXTS %}
+<p class="muted" style="max-width:900px">Each decision names the data it relies on and what good enough means for it, requirement by requirement, with a criticality that belongs to this decision. Unknown, stale or unavailable evidence never counts as passing.</p>
+{% for dc in C.DECISION_CONTEXTS %}{% set d = decision(dc.id) %}
 <section class="card">
-  <h2><a href="/contexts/{{ dc.id }}">{{ dc.name }}</a> <span class="mono small muted">{{ dc.id }}</span></h2>
-  <p class="small"><strong>Decision point:</strong> {{ dc.decision_point }}. {{ dc.description }}</p>
-  <table><tbody>{% for q in r.requirements if q.context == dc.id %}<tr><td class="small" style="width:45%">{{ q.text }}</td>
-    <td class="small">{% if q.pct is not none %}{{ q.pct }}%{% if q.threshold %} <span class="muted">of {{ q.threshold|int }}% required</span>{% endif %}{% else %}<span class="muted">{{ q.note }}</span>{% endif %}</td>
-    <td style="width:140px">{{ bar(q.pct, q.threshold) }}</td><td>{{ met(q) }}</td></tr>{% endfor %}</tbody></table>
+  <div style="display:flex;gap:1rem;align-items:baseline;flex-wrap:wrap"><h2 style="margin:0"><a href="/contexts/{{ dc.id }}">{{ dc.name }}</a></h2><span class="mono small muted">{{ dc.id }}</span><span style="margin-left:auto">{{ ds(d.status) }}</span></div>
+  <p class="small muted">{{ dc.decision_point }}. {{ d.explanation }}</p>
+  <table><tbody>{% for q in r.requirements if q.context == dc.id %}<tr><td style="width:6rem">{{ crit(q.criticality) }}</td><td class="small">{{ q.requirement }} {{ q.text }}</td><td style="width:9rem">{{ oc(q.outcome) }}</td></tr>{% endfor %}</tbody></table>
 </section>
 {% endfor %}
 {% endblock %}

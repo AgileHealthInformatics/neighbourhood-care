@@ -44,6 +44,7 @@
   </section>
   <section class="card">
     <h2>Risk: {{ r.tier }} (score {{ r.score }})</h2>
+    <p class="currency {{ currency.css }}"><strong>Assessment currency: {{ currency.state }}.</strong> {{ currency.detail }}</p>
     <ul class="reasons">{% for x in r.reasons %}<li>{{ x }}</li>{% else %}<li class="muted">No contributing factors.</li>{% endfor %}</ul>
     <h3 class="h4">Lead professional</h3>
     <form method="post" action="/patients/{{ p.id }}/lead" class="row-form">
@@ -68,17 +69,41 @@
   {% else %}
     <p class="small muted">Assembled by the SPR from {% for s, n in spr.source_counts.items() %}{{ s }} ({{ n }}){{ ', ' if not loop.last }}{% endfor %}. Nothing in this panel is stored by the neighbourhood application.</p>
     {% if spr.withheld %}<p class="spr-withheld">{{ spr.withheld }}. Your role sees only what it needs for your part in this person's care.</p>{% endif %}
-    {% if spr.not_in_neighbourhood %}
-    <div class="recon">
-      <strong>In the SPR but not in the neighbourhood record</strong>
-      <p class="small">These diagnoses were recorded elsewhere (usually during a hospital stay) and are not yet reflected in this person's neighbourhood cohort or risk score.</p>
-      {% for c in spr.not_in_neighbourhood %}
-      <form method="post" action="/patients/{{ p.id }}/spr/adopt-condition" class="row-form recon-row">
-        <span><strong>{{ c.snomed_display or c.display }}</strong> <span class="muted small mono">SCT {{ c.snomed }}</span> <span class="src">{{ c.source }}</span> <span class="muted small">{{ c.date }}</span></span>
-        <input type="hidden" name="snomed_code" value="{{ c.snomed }}"><input type="hidden" name="display" value="{{ c.snomed_display or c.display }}">
-        <button class="btn small">Add to neighbourhood record</button>
-      </form>
+    {% if candidates or recs %}
+    <div class="recon" id="reconciliation">
+      <strong>Hospital diagnoses to reconcile</strong>
+      <p class="small">Recorded elsewhere (usually during a hospital stay) and not yet in this person's neighbourhood cohort or risk score. Each is assessed individually under policy <span class="mono">{{ recon_policy }}</span>; caseload-level coding figures do not establish that this diagnosis can be interpreted. Adoption is enforced on the server.</p>
+      {% for c, a, rec in candidates %}
+      <div class="recon-item dec-{{ a.decision|lower|replace(' ', '-') }}">
+        <div class="recon-head"><strong>{{ c.display }}</strong> <span class="src">{{ c.source }}</span> <span class="muted small">{{ c.date }}</span>
+          <span class="decision">{{ a.decision }}</span>{% if rec %}<span class="pill-rec">{{ rec.status }}</span>{% endif %}</div>
+        <table class="evidence"><tbody>
+          <tr><th>Source</th><td>{{ c.source_long }}</td></tr>
+          <tr><th>Original coding</th><td class="mono small">{{ c.system }} {{ c.code }} · {{ c.original_display or c.display }}</td></tr>
+          <tr><th>National mapping</th><td>{% if a.proposed_code %}SNOMED CT <span class="mono">{{ a.proposed_code }}</span> {{ a.proposed_display or '' }} · <strong>{{ a.equivalence }}</strong>{% if a.artefact %} · <span class="small muted">{{ a.artefact.split('/')[-1] }}</span>{% endif %}{% if a.evidence == 'cache' %} · <span class="small">cached evidence</span>{% endif %}{% else %}<span class="muted">{{ (a.requirements|selectattr('id', 'equalto', 'I1')|first).detail }}</span>{% endif %}</td></tr>
+          <tr><th>Duplicate assessment</th><td>{{ {'none-found': 'Completed: no duplicate', 'possible-duplicate': 'Possible duplicate', 'unknown': 'Unknown: could not be completed', 'not assessed': 'Not assessed'}[a.duplicate] }}</td></tr>
+          <tr><th>Category</th><td>{{ a.category or 'Not established' }}</td></tr>
+          <tr><th>Terminology</th><td class="small">{% set ops = a.operations|map(attribute='status')|list %}{% if ops and ops|reject('equalto', 'SUCCESS')|list %}Unavailable or unreliable ({{ ops|reject('equalto', 'SUCCESS')|first }}){% elif a.release %}Release {{ a.release }}{% else %}Not used{% endif %}</td></tr>
+        </tbody></table>
+        <details class="small"><summary>Requirements and outcomes</summary><ul class="reqs">{% for q in a.requirements %}<li><span class="oc oc-{{ q.outcome|lower|replace(' ', '-') }}">{{ q.outcome }}</span> <span class="crit">{{ q.criticality }}</span> {{ q.text }}<div class="muted">{{ q.detail }}</div></li>{% endfor %}</ul><p class="muted">{{ a.explanation }}</p></details>
+        <form method="post" action="/patients/{{ p.id }}/spr/adopt-condition" class="row-form">
+          <input type="hidden" name="resource_id" value="{{ c.id }}">
+          {% if a.decision == 'Supported' %}<button class="btn small">Adopt into neighbourhood record</button>
+          {% elif a.decision == 'Conditionally supported' %}<label class="small"><input type="checkbox" name="confirm_mapping" value="1"> I have reviewed the original code and confirm the national concept</label> <button class="btn small">Adopt with confirmation</button>
+          {% elif a.decision == 'Not assured' %}<span class="small">The original diagnosis remains visible. Its interpretation has not been established sufficiently to update the cohort or risk.</span> <button class="btn small ghost">{{ 'Record as pending reconciliation' if not rec else 'Try again' }}</button>
+          {% else %}<span class="small">Cannot be adopted under the policy: {{ (a.requirements|selectattr('outcome', 'equalto', 'FAIL')|first).detail if a.requirements|selectattr('outcome', 'equalto', 'FAIL')|list else a.explanation }}</span>{% endif %}
+        </form>
+      </div>
       {% endfor %}
+      {% set others = recs|rejectattr('source_resource_id', 'in', candidates|map(attribute=0)|map(attribute='id')|list)|list %}
+      {% if others %}
+      <h3 class="h4">Reconciliation history</h3>
+      <table class="evidence small"><thead><tr><th>Diagnosis</th><th>Status</th><th>Decision</th><th>Release</th><th>Policy</th><th></th></tr></thead><tbody>
+      {% for x in others %}<tr><td>{{ x.source_display }} <span class="mono muted">{{ x.source_code }}</span>{% if x.proposed_code %} → {{ x.proposed_display }}{% endif %}{% if x.status == 'Reassessment required' %}<div class="dq semantic-review-required">{{ x.reasons }}</div>{% endif %}</td>
+        <td><span class="pill-rec">{{ x.status }}</span></td><td>{{ x.decision_status }}</td><td class="mono">{{ x.terminology_release or '' }}</td><td class="mono">{{ x.policy_version }}</td>
+        <td>{% if x.status not in ('Dismissed',) %}<form method="post" action="/patients/{{ p.id }}/reconciliations/{{ x.id }}/reassess"><button class="btn small ghost">Reassess</button></form>{% endif %}</td></tr>{% endfor %}
+      </tbody></table>
+      {% endif %}
     </div>
     {% endif %}
     <div class="spr-grid">

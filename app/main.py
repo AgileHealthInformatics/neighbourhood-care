@@ -17,10 +17,11 @@ from sqlalchemy.orm import Session
 
 from . import models as m
 from . import events_client, spr_client
+from . import reconciliation as recon
 from .db import Base, SessionLocal, engine, get_db
 from .fhir import patient_bundle
 from .seed import CONDITIONS, seed
-from .services import (CARE_PLAN_TARGET, COHORTS, TIERS, access_basis, age, audit, care_plan_state,
+from .services import (CARE_PLAN_TARGET, COHORTS, TIERS, access_basis, age, assessment_currency, audit, care_plan_state,
                        cohorts, condition_groups, format_nhs, is_complex, is_valid_nhs_number, risk)
 
 BASE = Path(__file__).parent
@@ -33,12 +34,75 @@ def _upgrade_schema() -> None:
     volume from an earlier version would otherwise fail on the SPR columns.
     """
     from sqlalchemy import inspect, text
-    existing = {c["name"] for c in inspect(engine).get_columns("care_plan")}
-    additions = {"spr_version": "INTEGER", "spr_published_at": "TIMESTAMP"}
+    additions = {
+        "care_plan": {"spr_version": "INTEGER", "spr_published_at": "TIMESTAMP"},
+        "condition": {"reconciliation_id": "INTEGER", "terminology_release": "VARCHAR(20)"},
+        "task": {"acknowledged_at": "TIMESTAMP", "acknowledged_by_id": "INTEGER", "completed_at": "TIMESTAMP",
+                 "outcome": "TEXT DEFAULT ''"},
+        "event_inbox": {"task_id": "INTEGER", "assigned_at": "TIMESTAMP", "escalated_at": "TIMESTAMP"},
+    }
+    insp = inspect(engine)
     with engine.begin() as conn:
-        for name, sqltype in additions.items():
-            if name not in existing:
-                conn.execute(text(f"ALTER TABLE care_plan ADD COLUMN {name} {sqltype}"))
+        for table, cols in additions.items():
+            existing = {c["name"] for c in insp.get_columns(table)}
+            for name, sqltype in cols.items():
+                if name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sqltype}"))
+        # Events received by an earlier version were marked 'Actioned' when a task was created: that is assignment.
+        conn.execute(text("UPDATE event_inbox SET status = 'Assigned' WHERE status = 'Actioned'"))
+
+
+RECONCILE_INTERVAL = float(os.getenv("RECONCILE_INTERVAL", "20"))
+RESILIENCE: dict = {"terminology": None, "release": None, "last_run": None, "last_result": None}
+
+
+def resilience_tick() -> dict:
+    """Probe the terminology service; after recovery or a release change, reassess reconciliations. Also escalate
+    event tasks not acknowledged in time. Runs in a background thread and can be triggered on demand."""
+    from terminology import client as terminology
+    probe = terminology.probe()
+    prev_state, prev_release = RESILIENCE["terminology"], RESILIENCE["release"]
+    RESILIENCE.update(terminology=probe.get("state"), release=probe.get("release"), last_run=datetime.now().replace(microsecond=0))
+    with SessionLocal() as db:
+        if probe.get("state") in ("AVAILABLE", "IN_PROCESS"):
+            recovered = prev_state not in (None, "AVAILABLE", "IN_PROCESS")
+            changed_release = prev_release is not None and probe.get("release") != prev_release
+            pending = db.scalar(select(m.ConditionReconciliation.id).where(
+                m.ConditionReconciliation.status.in_(("Pending reconciliation", "Ready for review")))) is not None
+            adopted = db.scalar(select(m.ConditionReconciliation.id).where(
+                m.ConditionReconciliation.status == "Adopted")) is not None
+            if recovered or changed_release or pending or adopted:
+                result = recon.reassess_all(db)
+                result["trigger"] = ("recovery" if recovered else "release change" if changed_release else "scheduled")
+                RESILIENCE["last_result"] = result
+                if result["changed"] or result["flagged_for_reassessment"] or recovered or changed_release:
+                    audit(db, None, "Reconciliations reassessed", detail=f"{result}")
+        escalate_overdue(db)
+        db.commit()
+    return RESILIENCE
+
+
+def _resilience_loop() -> None:
+    import time
+    while True:
+        time.sleep(RECONCILE_INTERVAL)
+        try:
+            resilience_tick()
+        except Exception as exc:  # the loop must survive any single failure
+            RESILIENCE["last_result"] = {"error": f"{exc.__class__.__name__}: {exc}"}
+
+
+ESCALATE_AFTER = timedelta(hours=float(os.getenv("EVENT_ACK_HOURS", "24")))
+
+
+def escalate_overdue(db: Session) -> int:
+    """Events whose task was not acknowledged within the agreed time are escalated (visible on the Events page)."""
+    n = 0
+    for e in db.scalars(select(m.EventInbox).where(m.EventInbox.status == "Assigned")):
+        if e.assigned_at and datetime.now() - e.assigned_at > ESCALATE_AFTER and not (e.task and e.task.acknowledged_at):
+            e.status, e.escalated_at = "Escalated", datetime.now().replace(microsecond=0)
+            n += 1
+    return n
 
 
 @asynccontextmanager
@@ -48,9 +112,11 @@ async def lifespan(_: FastAPI):
     with SessionLocal() as db:
         seed(db)
         practices = [t.name for t in db.scalars(select(m.CareTeam).where(m.CareTeam.team_type == "GP practice"))]
+    import threading
     if events_client.enabled():
-        import threading
         threading.Thread(target=events_client.subscribe, args=(practices,), daemon=True).start()
+    if RECONCILE_INTERVAL > 0 and os.getenv("RECONCILE_LOOP", "1") == "1":
+        threading.Thread(target=_resilience_loop, daemon=True).start()
     yield
 
 
@@ -66,6 +132,7 @@ templates = Jinja2Templates(directory=BASE / "templates")
 templates.env.filters["nhs"] = format_nhs
 templates.env.filters["d"] = lambda v: v.strftime("%d %b %Y") if v else ""
 templates.env.filters["dt"] = lambda v: v.strftime("%d %b %Y, %H:%M") if v else ""
+templates.env.globals["recon_policy"] = recon.POLICY_ID
 templates.env.globals.update(events_enabled=events_client.enabled, catalogue_url=os.getenv("CATALOGUE_PUBLIC_URL", ""), spr_enabled=spr_client.enabled, spr_public_url=spr_client.SPR_PUBLIC_URL, age=age, risk=risk, cohorts=cohorts, care_plan_state=care_plan_state,
                              condition_groups=condition_groups, today=date.today, COHORTS=COHORTS, TIERS=TIERS)
 
@@ -302,8 +369,14 @@ def patient_detail(pid: int, request: Request, user: m.Practitioner = Depends(cu
     involved_ids = {i.team_id for i in p.involvements if i.status == "Active"}
     staff = list(db.scalars(select(m.Practitioner).join(m.CareTeam)
                             .where(m.CareTeam.neighbourhood_id == p.neighbourhood_id).order_by(m.Practitioner.name)))
+    local = {c.snomed_code for c in p.conditions}
+    candidates = [(item, recon.assess_item(item, local), recon.find(db, p.id, item["id"]))
+                  for item in (spr.not_in_neighbourhood if spr and spr.ok else [])]
+    recs = list(db.scalars(select(m.ConditionReconciliation).where(m.ConditionReconciliation.patient_id == p.id)
+                           .order_by(m.ConditionReconciliation.created_at.desc())))
     return render(request, "patient.html", user, active="patients", p=p, basis=basis, r=risk(p), teams=teams,
-                  involved_ids=involved_ids, staff=staff, spr=spr,
+                  involved_ids=involved_ids, staff=staff, spr=spr, candidates=candidates, recs=recs,
+                  currency=assessment_currency(p, recs, unrecorded=sum(1 for c in candidates if c[2] is None)),
                   patient_update=spr_client.pending_patient_update(spr, p.care_plan) if spr else None,
                   open_tasks=sorted((t for t in p.tasks if t.status == "Open"), key=lambda t: t.due_date or date.max),
                   done_tasks=[t for t in p.tasks if t.status == "Done"],
@@ -484,18 +557,48 @@ def create_task(pid: int, title: str = Form(...), team_id: int = Form(...), assi
     return back(f"/patients/{pid}#tasks", "Task created.")
 
 
+def _event_for(db: Session, t: m.Task) -> Optional[m.EventInbox]:
+    return db.scalar(select(m.EventInbox).where(m.EventInbox.task_id == t.id))
+
+
+@app.post("/tasks/{tid}/acknowledge")
+def acknowledge_task(tid: int, request: Request, user: m.Practitioner = Depends(current_user),
+                     db: Session = Depends(get_db)):
+    t = db.get(m.Task, tid)
+    if not t:
+        raise HTTPException(404, "Not found")
+    require_access(db, user, t.patient)
+    if not t.acknowledged_at:
+        t.acknowledged_at, t.acknowledged_by_id = datetime.now().replace(microsecond=0), user.id
+        ev = _event_for(db, t)
+        if ev and ev.status in ("Assigned", "Escalated"):
+            ev.status = "Acknowledged"
+        audit(db, user, "Task acknowledged", t.patient, t.title)
+        db.commit()
+    nxt = request.headers.get("referer") or "/tasks"
+    return back(nxt.split("?msg=")[0].split("&msg=")[0], "Task acknowledged.")
+
+
 @app.post("/tasks/{tid}/complete")
-def complete_task(tid: int, request: Request, user: m.Practitioner = Depends(current_user),
+def complete_task(tid: int, request: Request, outcome: str = Form(""), user: m.Practitioner = Depends(current_user),
                   db: Session = Depends(get_db)):
     t = db.get(m.Task, tid)
     if not t:
         raise HTTPException(404, "Not found")
     require_access(db, user, t.patient)
-    t.status = "Done"
-    audit(db, user, "Task completed", t.patient, t.title)
+    nxt = (request.headers.get("referer") or "/tasks").split("?msg=")[0].split("&msg=")[0]
+    ev = _event_for(db, t)
+    if ev and not outcome.strip():
+        return back(nxt, "Record what was done before completing a task raised by an event notification.")
+    now = datetime.now().replace(microsecond=0)
+    t.status, t.completed_at, t.outcome = "Done", now, outcome.strip()
+    if not t.acknowledged_at:
+        t.acknowledged_at, t.acknowledged_by_id = now, user.id
+    if ev:
+        ev.status = "Completed"
+    audit(db, user, "Task completed", t.patient, t.title + (f": {outcome.strip()}" if outcome.strip() else ""))
     db.commit()
-    nxt = request.headers.get("referer") or "/tasks"
-    return back(nxt.split("?msg=")[0].split("&msg=")[0], "Task marked as done.")
+    return back(nxt, "Task completed.")
 
 
 @app.post("/patients/{pid}/contacts")
@@ -538,20 +641,118 @@ def spr_accept_patient_update(pid: int, text: str = Form(...), user: m.Practitio
 
 
 @app.post("/patients/{pid}/spr/adopt-condition")
-def spr_adopt_condition(pid: int, snomed_code: str = Form(...), display: str = Form(...),
+def spr_adopt_condition(pid: int, resource_id: str = Form(""), confirm_mapping: str = Form(""),
                         user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
-    """Reconcile: bring a condition found in the SPR into the neighbourhood cohort record."""
+    """Reconcile a hospital diagnosis found in the SPR, under the versioned reconciliation policy.
+
+    The server retrieves the referenced source diagnosis from the SPR rather than trusting a code and display
+    submitted by the browser, gathers instance evidence, and applies the policy. Only a Supported decision (or a
+    Conditionally supported one that the practitioner has confirmed) changes the neighbourhood record. Otherwise
+    the diagnosis is recorded as pending reconciliation and the cohort and risk are left unchanged."""
     p = _writable(db, user, pid)
-    if any(c.snomed_code == snomed_code for c in p.conditions):
-        return back(f"/patients/{pid}#spr", "Already in the neighbourhood record.")
-    from terminology import client as terminology
-    category = terminology.classify(snomed_code)  # value set membership in the terminology service
-    p.conditions.append(m.Condition(snomed_code=snomed_code, display=display, category=category, onset_date=date.today()))
-    audit(db, user, "Condition reconciled from SPR", p, f"SNOMED CT {snomed_code} {display}")
+    if not resource_id:
+        raise HTTPException(400, "A reconciliation must reference the source diagnosis in the SPR (resource_id).")
+    basis = access_basis(db, user, p)
+    res, err = spr_client.get_condition(user, p, basis, resource_id) if spr_client.enabled() else (None, "SPR not configured.")
+    if res is None:
+        return back(f"/patients/{pid}#spr", f"Not reconciled: {err}")
+    item = spr_client.condition_item(res)
+    rec = recon.find(db, p.id, resource_id)
+    if rec and rec.status == "Adopted":
+        return back(f"/patients/{pid}#spr", "Already adopted into the neighbourhood record.")
+    local = {c.snomed_code for c in p.conditions}
+    a = recon.assess_item(item, local, confirmed=bool(confirm_mapping))
+    if rec is None:
+        rec = m.ConditionReconciliation(patient_id=p.id, source_resource_id=resource_id, source_system=item["system_url"],
+                                        source_code=item["code"], source_display=item.get("original_display") or item["display"],
+                                        source_organisation=item["source_long"])
+        db.add(rec)
+    recon.apply(rec, a)
+    adopt = a["decision"] == "Supported" or (a["decision"] == "Conditionally supported" and confirm_mapping)
+    if adopt:
+        db.flush()
+        p.conditions.append(m.Condition(snomed_code=a["proposed_code"], display=a["proposed_display"] or item["display"],
+                                        category=a["category"], onset_date=date.today(), reconciliation_id=rec.id,
+                                        terminology_release=a["release"]))
+        rec.status, rec.decided_at, rec.decided_by_id = "Adopted", datetime.now().replace(microsecond=0), user.id
+        if confirm_mapping:
+            rec.reviewer_note = f"{user.name} confirmed the {a['equivalence']} mapping to {a['proposed_code']}."
+        audit(db, user, "Condition reconciled from SPR", p,
+              f"{item['display']} → SNOMED CT {a['proposed_code']}; {a['decision']}; {recon.POLICY_ID}")
+        db.commit()
+        db.refresh(p)
+        r = risk(p)
+        return back(f"/patients/{pid}#spr", f"{a['proposed_display'] or item['display']} adopted from the SPR "
+                                            f"({a['decision'].lower()}). Risk is now {r.tier.lower()} (score {r.score}).")
+    rec.status = recon.STATUS_FOR.get(a["decision"], "Pending reconciliation")
+    if a["decision"] == "Conditionally supported":
+        rec.status = "Ready for review"
+    audit(db, user, "Condition reconciliation deferred", p, f"{item['display']}: {a['decision']}; {rec.reasons}")
     db.commit()
-    db.refresh(p)
-    r = risk(p)
-    return back(f"/patients/{pid}#spr", f"{display} added from the SPR. Risk is now {r.tier.lower()} (score {r.score}).")
+    why = {"Not assured": "the evidence needed to interpret it could not be established now",
+           "Unsupported": "a mandatory requirement fails",
+           "Conditionally supported": "the mapping is not equivalent, so it needs your confirmation"}.get(a["decision"], "")
+    return back(f"/patients/{pid}#spr", f"Not adopted: {why}. Recorded as {rec.status.lower()}; the cohort and risk "
+                                        "assessment are unchanged.")
+
+
+@app.post("/patients/{pid}/reconciliations/{rid}/reassess")
+def reconciliation_reassess(pid: int, rid: int, user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    p = _writable(db, user, pid)
+    rec = db.get(m.ConditionReconciliation, rid)
+    if not rec or rec.patient_id != p.id:
+        raise HTTPException(404, "Not found")
+    if rec.status == "Adopted":
+        note = recon.check_adopted(db, rec) or "No terminology change affects this adopted diagnosis."
+    else:
+        recon.reassess(db, rec)
+        note = f"Reassessed: {rec.decision_status}. Status: {rec.status}."
+    audit(db, user, "Reconciliation reassessed", p, note)
+    db.commit()
+    return back(f"/patients/{pid}#spr", note)
+
+
+@app.post("/patients/{pid}/reconciliations/{rid}/dismiss")
+def reconciliation_dismiss(pid: int, rid: int, user: m.Practitioner = Depends(current_user), db: Session = Depends(get_db)):
+    p = _writable(db, user, pid)
+    rec = db.get(m.ConditionReconciliation, rid)
+    if not rec or rec.patient_id != p.id or rec.status == "Adopted":
+        raise HTTPException(404, "Not found")
+    rec.status, rec.decided_at, rec.decided_by_id = "Dismissed", datetime.now().replace(microsecond=0), user.id
+    audit(db, user, "Reconciliation dismissed", p, rec.source_display)
+    db.commit()
+    return back(f"/patients/{pid}#spr", "Dismissed. The source diagnosis remains in the SPR.")
+
+
+@app.post("/resilience/run", tags=["Resilience"])
+def resilience_run():
+    """Probe the terminology service now and reassess reconciliations if it has recovered or changed release."""
+    return resilience_tick()
+
+
+@app.get("/api/resilience", tags=["Resilience"])
+def api_resilience(db: Session = Depends(get_db)):
+    from terminology import client as terminology
+    counts = {}
+    for st, in db.execute(select(m.ConditionReconciliation.status)):
+        counts[st] = counts.get(st, 0) + 1
+    return {"terminology": terminology.probe(), "cache": terminology.cache_stats(), "loop": RESILIENCE,
+            "reconciliations": counts, "policy": recon.POLICY_ID}
+
+
+@app.post("/demo/terminology-cache", tags=["Demonstration"])
+async def app_demo_cache(request: Request):
+    """Demonstration only: control this application's cached terminology evidence (as the SPR's endpoint)."""
+    from terminology import client as terminology
+    data = await request.json()
+    action = data.get("action", "clear")
+    if action == "clear":
+        terminology.clear_cache()
+    elif action == "max-age":
+        terminology.set_max_age(data.get("operation", "all"), int(data.get("seconds", 0)))
+    elif action == "reset":
+        terminology.reset_policy()
+    return terminology.cache_stats()
 
 
 @app.post("/spr/publish-all")
@@ -603,9 +804,12 @@ async def events_inbox(request: Request, db: Session = Depends(get_db)):
         lead = p.lead_practitioner
         team_id = lead.team_id if lead else p.registered_practice_id
         when = (occurred or datetime.now()).date()
-        db.add(m.Task(patient_id=p.id, title=title, team_id=team_id, assignee_id=lead.id if lead else None,
-                      due_date=date.today() + timedelta(days=days), source="Event"))
-        actions = [f"Task for {db.get(m.CareTeam, team_id).name}" + (f" ({lead.name})" if lead else "")]
+        task = m.Task(patient_id=p.id, title=title, team_id=team_id, assignee_id=lead.id if lead else None,
+                      due_date=date.today() + timedelta(days=days), source="Event")
+        db.add(task)
+        db.flush()
+        row.task_id, row.status, row.assigned_at = task.id, "Assigned", datetime.now().replace(microsecond=0)
+        actions = [f"Task assigned to {db.get(m.CareTeam, team_id).name}" + (f" ({lead.name})" if lead else "")]
         if etype == "hospital-admission":
             p.nel_admissions_12m += 1
             actions.append("admission count updated from the source")

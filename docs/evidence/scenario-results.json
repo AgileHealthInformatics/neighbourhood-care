@@ -1,0 +1,306 @@
+{
+ "recorded": "2026-11-30",
+ "how": "python scripts/resilience_scenarios.py, with the terminology and event services stopped and restarted for real",
+ "scenarios": [
+  {
+   "id": "SR-01",
+   "scenario": "All services available",
+   "expected": "Reproducible baseline; DC-05 unsupported on its duplicate requirement",
+   "passed": true,
+   "detail": "DC-05 Unsupported, DC-01 Conditionally supported"
+  },
+  {
+   "id": "SR-05",
+   "scenario": "Translation operation returns HTTP 500",
+   "expected": "No false assertion that a mapping does not exist",
+   "passed": true,
+   "detail": "duplicate-status-unknown, semantic-review-required, terminology-unavailable, translation-not-assessed"
+  },
+  {
+   "id": "SR-06",
+   "scenario": "Subsumption operation times out",
+   "expected": "Duplicate status unknown rather than falsely negative",
+   "passed": true,
+   "detail": "3 of 3 hospital diagnoses: duplicate status unknown"
+  },
+  {
+   "id": "SR-07",
+   "scenario": "Value-set validation unavailable",
+   "expected": "No automatic fallback classification; not adopted",
+   "passed": true,
+   "detail": "Adoption deferred"
+  },
+  {
+   "id": "SR-11",
+   "scenario": "Terminology returns malformed content",
+   "expected": "Response rejected and evidence marked unavailable",
+   "passed": true,
+   "detail": "duplicate-status-unknown, semantic-review-required, terminology-unavailable, translation-not-assessed"
+  },
+  {
+   "id": "SR-03",
+   "scenario": "Terminology stopped, compatible caches",
+   "expected": "Explicitly limited cached operation",
+   "passed": true,
+   "detail": "cached-translation, mapped-from-local-code"
+  },
+  {
+   "id": "SR-02",
+   "scenario": "Terminology stopped, empty caches",
+   "expected": "Original SPR data available; dependent assessments unknown",
+   "passed": true,
+   "detail": "6 of 6 conditions returned with original coding; duplicate-status-unknown, semantic-review-required, terminology-unavailable, translation-not-assessed"
+  },
+  {
+   "id": "SR-14",
+   "scenario": "SPR responds with unassessed conditions",
+   "expected": "Original information shown with explicit limitations",
+   "passed": true,
+   "detail": "Record shows the SPR panel with semantic limitations"
+  },
+  {
+   "id": "SR-08",
+   "scenario": "New hospital diagnosis arrives during the outage",
+   "expected": "Pending reconciliation; risk update prevented",
+   "passed": true,
+   "detail": "Recorded as pending reconciliation"
+  },
+  {
+   "id": "SR-12",
+   "scenario": "Catalogue loses terminology access",
+   "expected": "Unrelated catalogue checks continue",
+   "passed": true,
+   "detail": "DC-01 R1 PASS (database); R3 PASS (terminology membership, from cached evidence within its permitted age if PASS); DC-01 Conditionally supported"
+  },
+  {
+   "id": "SR-04",
+   "scenario": "Cached evidence expires during the outage",
+   "expected": "Affected decisions become not assured",
+   "passed": true,
+   "detail": "DC-01 Not assured"
+  },
+  {
+   "id": "SR-09",
+   "scenario": "Terminology service restored",
+   "expected": "Pending assessments are re-evaluated",
+   "passed": true,
+   "detail": "{'reassessed': 2, 'changed': 2, 'flagged_for_reassessment': 0, 'trigger': 'scheduled'}; reconciliations now {'Ready for review': 2}; DC-01 Conditionally supported"
+  },
+  {
+   "id": "SR-10",
+   "scenario": "Concept map version changes",
+   "expected": "Previous assessments flagged for version-related reassessment",
+   "passed": true,
+   "detail": "DC-05 R3 STALE; 2 assessment(s) invalidated; 1 adopted diagnosis(es) flagged"
+  },
+  {
+   "id": "SR-13",
+   "scenario": "Catalogue loses access to the event service",
+   "expected": "Events reported as unavailable, not absent",
+   "passed": true,
+   "detail": "DC-09 R1 UNAVAILABLE"
+  }
+ ],
+ "runs": [
+  {
+   "id": 1,
+   "label": "Normal operation (terminology release 2026.1)",
+   "run_at": "2026-11-30 00:24:57",
+   "terminology_state": "AVAILABLE",
+   "terminology_release": "2026.1",
+   "decisions": {
+    "NHC-DC-01": "Conditionally supported",
+    "NHC-DC-02": "Supported",
+    "NHC-DC-03": "Supported",
+    "NHC-DC-04": "Not assured",
+    "NHC-DC-05": "Unsupported",
+    "NHC-DC-06": "Conditionally supported",
+    "NHC-DC-07": "Unsupported",
+    "NHC-DC-08": "Unsupported",
+    "NHC-DC-09": "Not applicable"
+   },
+   "services": {
+    "DB": "AVAILABLE",
+    "SPR": "AVAILABLE",
+    "TERM": "AVAILABLE",
+    "EVENTS": "AVAILABLE",
+    "PDS": "NOT CONNECTED"
+   }
+  },
+  {
+   "id": 2,
+   "label": "SR-01 baseline: all services available",
+   "run_at": "2026-11-30 00:25:09",
+   "terminology_state": "AVAILABLE",
+   "terminology_release": "2026.1",
+   "decisions": {
+    "NHC-DC-01": "Conditionally supported",
+    "NHC-DC-02": "Supported",
+    "NHC-DC-03": "Supported",
+    "NHC-DC-04": "Not assured",
+    "NHC-DC-05": "Unsupported",
+    "NHC-DC-06": "Conditionally supported",
+    "NHC-DC-07": "Unsupported",
+    "NHC-DC-08": "Unsupported",
+    "NHC-DC-09": "Not applicable"
+   },
+   "services": {
+    "DB": "AVAILABLE",
+    "SPR": "AVAILABLE",
+    "TERM": "AVAILABLE",
+    "EVENTS": "AVAILABLE",
+    "PDS": "NOT CONNECTED"
+   }
+  },
+  {
+   "id": 3,
+   "label": "SR-12 terminology stopped",
+   "run_at": "2026-11-30 00:25:13",
+   "terminology_state": "UNAVAILABLE",
+   "terminology_release": null,
+   "decisions": {
+    "NHC-DC-01": "Conditionally supported",
+    "NHC-DC-02": "Supported",
+    "NHC-DC-03": "Supported",
+    "NHC-DC-04": "Not assured",
+    "NHC-DC-05": "Unsupported",
+    "NHC-DC-06": "Conditionally supported",
+    "NHC-DC-07": "Unsupported",
+    "NHC-DC-08": "Unsupported",
+    "NHC-DC-09": "Not applicable"
+   },
+   "services": {
+    "DB": "AVAILABLE",
+    "SPR": "AVAILABLE",
+    "TERM": "UNAVAILABLE",
+    "EVENTS": "AVAILABLE",
+    "PDS": "NOT CONNECTED"
+   }
+  },
+  {
+   "id": 4,
+   "label": "SR-04 cached evidence expired during the outage",
+   "run_at": "2026-11-30 00:25:15",
+   "terminology_state": "UNAVAILABLE",
+   "terminology_release": null,
+   "decisions": {
+    "NHC-DC-01": "Not assured",
+    "NHC-DC-02": "Supported",
+    "NHC-DC-03": "Supported",
+    "NHC-DC-04": "Not assured",
+    "NHC-DC-05": "Not assured",
+    "NHC-DC-06": "Conditionally supported",
+    "NHC-DC-07": "Unsupported",
+    "NHC-DC-08": "Unsupported",
+    "NHC-DC-09": "Not applicable"
+   },
+   "services": {
+    "DB": "AVAILABLE",
+    "SPR": "AVAILABLE",
+    "TERM": "UNAVAILABLE",
+    "EVENTS": "AVAILABLE",
+    "PDS": "NOT CONNECTED"
+   }
+  },
+  {
+   "id": 5,
+   "label": "SR-09 terminology restored",
+   "run_at": "2026-11-30 00:25:18",
+   "terminology_state": "AVAILABLE",
+   "terminology_release": "2026.1",
+   "decisions": {
+    "NHC-DC-01": "Conditionally supported",
+    "NHC-DC-02": "Supported",
+    "NHC-DC-03": "Supported",
+    "NHC-DC-04": "Not assured",
+    "NHC-DC-05": "Unsupported",
+    "NHC-DC-06": "Conditionally supported",
+    "NHC-DC-07": "Unsupported",
+    "NHC-DC-08": "Unsupported",
+    "NHC-DC-09": "Not applicable"
+   },
+   "services": {
+    "DB": "AVAILABLE",
+    "SPR": "AVAILABLE",
+    "TERM": "AVAILABLE",
+    "EVENTS": "AVAILABLE",
+    "PDS": "NOT CONNECTED"
+   }
+  },
+  {
+   "id": 6,
+   "label": "SR-10 terminology release 2026.2",
+   "run_at": "2026-11-30 00:25:20",
+   "terminology_state": "AVAILABLE",
+   "terminology_release": "2026.2",
+   "decisions": {
+    "NHC-DC-01": "Unsupported",
+    "NHC-DC-02": "Supported",
+    "NHC-DC-03": "Supported",
+    "NHC-DC-04": "Not assured",
+    "NHC-DC-05": "Unsupported",
+    "NHC-DC-06": "Conditionally supported",
+    "NHC-DC-07": "Unsupported",
+    "NHC-DC-08": "Unsupported",
+    "NHC-DC-09": "Not applicable"
+   },
+   "services": {
+    "DB": "AVAILABLE",
+    "SPR": "AVAILABLE",
+    "TERM": "AVAILABLE",
+    "EVENTS": "AVAILABLE",
+    "PDS": "NOT CONNECTED"
+   }
+  },
+  {
+   "id": 7,
+   "label": "SR-13 event service stopped",
+   "run_at": "2026-11-30 00:25:24",
+   "terminology_state": "AVAILABLE",
+   "terminology_release": "2026.1",
+   "decisions": {
+    "NHC-DC-01": "Unsupported",
+    "NHC-DC-02": "Supported",
+    "NHC-DC-03": "Supported",
+    "NHC-DC-04": "Not assured",
+    "NHC-DC-05": "Unsupported",
+    "NHC-DC-06": "Conditionally supported",
+    "NHC-DC-07": "Unsupported",
+    "NHC-DC-08": "Unsupported",
+    "NHC-DC-09": "Not assured"
+   },
+   "services": {
+    "DB": "AVAILABLE",
+    "SPR": "AVAILABLE",
+    "TERM": "AVAILABLE",
+    "EVENTS": "UNAVAILABLE",
+    "PDS": "NOT CONNECTED"
+   }
+  },
+  {
+   "id": 8,
+   "label": "Recovered: all services available",
+   "run_at": "2026-11-30 00:25:29",
+   "terminology_state": "AVAILABLE",
+   "terminology_release": "2026.1",
+   "decisions": {
+    "NHC-DC-01": "Unsupported",
+    "NHC-DC-02": "Supported",
+    "NHC-DC-03": "Supported",
+    "NHC-DC-04": "Not assured",
+    "NHC-DC-05": "Unsupported",
+    "NHC-DC-06": "Conditionally supported",
+    "NHC-DC-07": "Unsupported",
+    "NHC-DC-08": "Unsupported",
+    "NHC-DC-09": "Not applicable"
+   },
+   "services": {
+    "DB": "AVAILABLE",
+    "SPR": "AVAILABLE",
+    "TERM": "AVAILABLE",
+    "EVENTS": "AVAILABLE",
+    "PDS": "NOT CONNECTED"
+   }
+  }
+ ]
+}

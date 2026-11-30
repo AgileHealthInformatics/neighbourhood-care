@@ -112,8 +112,51 @@ class Condition(Base):
     display: Mapped[str] = mapped_column(String(120))
     category: Mapped[str] = mapped_column(String(30))
     onset_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    # Set when the condition was adopted from the SPR: the reconciliation that justified it, and the terminology
+    # release its category and mapping were derived under (so a later release can trigger reassessment).
+    reconciliation_id: Mapped[Optional[int]] = mapped_column(ForeignKey("condition_reconciliation.id"), nullable=True)
+    terminology_release: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
 
     patient: Mapped[Patient] = relationship(back_populates="conditions")
+
+
+class ConditionReconciliation(Base):
+    """Persistent record of reconciling one hospital diagnosis found in the SPR with the neighbourhood record.
+
+    The source diagnosis is kept exactly as received. Derived values (proposed national code, mapping, category)
+    keep the terminology release and policy version they were produced under, and are reassessed rather than
+    silently overwritten when the terminology or the evidence changes."""
+
+    __tablename__ = "condition_reconciliation"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patient.id"))
+    source_resource_id: Mapped[str] = mapped_column(String(80))
+    source_system: Mapped[str] = mapped_column(String(200))
+    source_code: Mapped[str] = mapped_column(String(40))
+    source_display: Mapped[str] = mapped_column(String(200))
+    source_organisation: Mapped[str] = mapped_column(String(200), default="")
+    proposed_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    proposed_display: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    mapping_equivalence: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    mapping_artefact: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    mapping_evidence: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    terminology_release: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    duplicate_assessment: Mapped[str] = mapped_column(String(30), default="not assessed")
+    category: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    decision_status: Mapped[str] = mapped_column(String(30), default="Not assured")
+    status: Mapped[str] = mapped_column(String(30), default="Pending reconciliation")
+    reasons: Mapped[str] = mapped_column(Text, default="")
+    policy_version: Mapped[str] = mapped_column(String(40), default="")
+    evidence_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    assessed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    decided_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("practitioner.id"), nullable=True)
+    reviewer_note: Mapped[str] = mapped_column(Text, default="")
+
+    patient: Mapped[Patient] = relationship()
+    decided_by: Mapped[Optional[Practitioner]] = relationship()
 
 
 class TeamInvolvement(Base):
@@ -202,11 +245,16 @@ class Task(Base):
     source: Mapped[str] = mapped_column(String(20), default="Manual")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     created_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("practitioner.id"), nullable=True)
+    acknowledged_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    acknowledged_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("practitioner.id"), nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    outcome: Mapped[str] = mapped_column(Text, default="")
 
     patient: Mapped[Patient] = relationship(back_populates="tasks")
     team: Mapped[CareTeam] = relationship()
     assignee: Mapped[Optional[Practitioner]] = relationship(foreign_keys=[assignee_id])
     created_by: Mapped[Optional[Practitioner]] = relationship(foreign_keys=[created_by_id])
+    acknowledged_by: Mapped[Optional[Practitioner]] = relationship(foreign_keys=[acknowledged_by_id])
 
 
 class Contact(Base):
@@ -265,10 +313,16 @@ class EventInbox(Base):
     source: Mapped[str] = mapped_column(String(200), default="")
     dataref: Mapped[str] = mapped_column(String(300), default="")
     patient_id: Mapped[Optional[int]] = mapped_column(ForeignKey("patient.id"), nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default="Actioned")
+    # Lifecycle: Received, Assigned (task created), Acknowledged, Completed (with an outcome), Escalated
+    # (not acknowledged in time); or Not on caseload / Ignored. Creating a task is not completing the action.
+    status: Mapped[str] = mapped_column(String(20), default="Received")
     action_taken: Mapped[str] = mapped_column(Text, default="")
+    task_id: Mapped[Optional[int]] = mapped_column(ForeignKey("task.id"), nullable=True)
+    assigned_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    escalated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
     patient: Mapped[Optional[Patient]] = relationship()
+    task: Mapped[Optional["Task"]] = relationship()
 
 
 class AccessGrant(Base):

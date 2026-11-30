@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "macros.html" import fid, vf, rv, bnd %}
+{% block title %}Semantic assurance{% endblock %}
+{% block content %}
+<h1>Semantic assurance</h1>
+<p class="muted" style="max-width:920px">Why should a fidelity claim be believed? Each binding records the author's declared fidelity. Verification records what the evidence establishes; technical checks (schema, value domain, profile) never establish semantic equivalence on their own. Review records who has scrutinised the evidence. The three are never collapsed: an approximate binding that is reviewed stays approximate.</p>
+<div class="alert">All reviewers in this demonstration are synthetic users exercising roles. Separating roles between them demonstrates the workflow; it does not make any assessment independent. No assessment here is independently reviewed, because no external contributor has yet taken part.</div>
+<form class="filters card" method="get">
+  <label>Implementation<select name="impl"><option value="">Any</option>{% for i in C.IMPLEMENTATIONS %}<option value="{{ i.id }}" {{ 'selected' if f.impl == i.id }}>{{ i.id }}</option>{% endfor %}</select></label>
+  <label>Declared<select name="declared"><option value="">Any</option>{% for k in FIDELITY %}<option {{ 'selected' if f.declared == k }}>{{ k }}</option>{% endfor %}</select></label>
+  <label>Verification<select name="verification"><option value="">Any</option>{% for k in VERIFICATION %}<option {{ 'selected' if f.verification == k }}>{{ k }}</option>{% endfor %}</select></label>
+  <label>Review<select name="review"><option value="">Any</option>{% for k in REVIEW %}<option {{ 'selected' if f.review == k }}>{{ k }}</option>{% endfor %}</select></label>
+  <label><span><input type="checkbox" name="priority" value="1" {{ 'checked' if f.priority }}> Priority bindings</span></label>
+  <label><span><input type="checkbox" name="unverified_exact" value="1" {{ 'checked' if f.unverified_exact }}> Declared exact, no supporting verification</span></label>
+  <button class="btn">Filter</button> <a class="small" href="/assurance">Clear</a>
+</form>
+<section class="card flush">
+<table><thead><tr><th>Binding</th><th>Data element</th><th>Implementation and path</th><th>Declared</th><th>Verification</th><th>Review</th><th>Assessments</th></tr></thead><tbody>
+{% for x in rows %}<tr><td>{{ bnd(x.binding.id) }}{% if x.binding.id in AC.PRIORITY_BINDINGS %}<div class="small muted">Priority</div>{% endif %}</td>
+  <td class="small"><a href="/elements/{{ x.element.id }}">{{ x.element.name }}</a></td>
+  <td class="small"><strong>{{ x.binding.impl }}</strong> <span class="mono">{{ x.binding.path }}</span></td>
+  <td>{{ fid(x.declared) }}</td><td>{{ vf(x.verification) }}{% if x.unverified_exact %}<div class="small" style="color:var(--red)">Unverified exact claim</div>{% endif %}{% if x.invalidated %}<div class="small" style="color:var(--red)">Evidence invalidated</div>{% endif %}</td>
+  <td>{{ rv(x.review) }}</td><td class="num">{{ x.assessments|length }}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">No bindings match.</td></tr>{% endfor %}
+</tbody></table></section>
+<section class="card">
+  <h2>Evidence types</h2>
+  <table><thead><tr><th>Type</th><th>Can establish</th><th>Cannot establish alone</th></tr></thead><tbody>
+  {% for k, v in EVIDENCE_TYPES.items() %}<tr><td><strong>{{ k }}</strong></td><td class="small">{{ v[0] }}</td><td class="small">{{ v[1] }}</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endblock %}

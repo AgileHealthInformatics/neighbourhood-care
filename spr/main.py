@@ -119,47 +119,146 @@ def _nhs(identifier: str) -> str:
 
 # --------------------------------------------------------------------------- semantic annotation
 
-def _duplicates_gp(code: str, gp_codes: set[str]) -> bool:
-    """True if the concept is the same as, or more specific than, a GP-recorded concept (asked of the terminology service)."""
-    return any(terminology.subsumes(code, g) in ("equivalent", "subsumed-by") for g in gp_codes)
+# Extensions in the demonstrator's own namespace. They are not national or UK Core extensions.
+EXT_MAPPING = "https://spr.example/StructureDefinition/semantic-mapping"
+EXT_ASSESSMENT = "https://spr.example/StructureDefinition/semantic-assessment"
+SEMANTIC_FLAGS = {
+    "terminology-unavailable": "A required terminology operation could not be performed.",
+    "translation-not-assessed": "No determination of mapping availability has been made.",
+    "duplicate-status-unknown": "Duplicate assessment could not be completed.",
+    "validation-not-assessed": "Code validity could not be established.",
+    "cached-translation": "Translation relies on previously obtained evidence.",
+    "terminology-version-mismatch": "Available evidence relates to an incompatible terminology version.",
+    "semantic-review-required": "Automated interpretation is insufficient for the proposed use.",
+}
+
+
+def _flag(tags: list, code: str, display: str = "") -> None:
+    if not any(t["code"] == code for t in tags):
+        tags.append({"system": DQ, "code": code, "display": display or SEMANTIC_FLAGS.get(code, code)})
+
+
+def _duplicate_assessment(code: str, gp_codes: set[str]) -> tuple[str, list]:
+    """Ask the terminology service whether the concept is the same as, or more specific than, a GP-recorded concept.
+    Returns (possible-duplicate | none-found | unknown, the operations that could not complete).
+    A failed or unanswerable subsumption check never counts as 'not a duplicate'."""
+    failed = []
+    for g in sorted(gp_codes):
+        r = terminology.subsumes(code, g)
+        if r.ok and r.value in ("equivalent", "subsumed-by"):
+            return "possible-duplicate", []
+        if not r.ok or r.value is None:
+            failed.append(r)
+    return ("unknown", failed) if failed else ("none-found", [])
+
+
+def _ext(url: str, parts: dict) -> dict:
+    out = []
+    for k, v in parts.items():
+        if v is None or v == "":
+            continue
+        key = {"source": "valueCoding", "target": "valueCoding", "equivalence": "valueCode", "evidence": "valueCode",
+               "conceptMap": "valueCanonical", "assessedAt": "valueDateTime", "outcome": "valueCode",
+               "operationStatus": "valueCode"}.get(k, "valueString")
+        out.append({"url": k, key: v})
+    return {"url": url, "extension": out}
 
 
 def annotate_condition(res: dict, gp_codes: set[str]) -> dict:
-    """Apply concept mapping and data-quality flags at query time, using the shared
-    terminology service, as an SPR federating differently coded sources would need to."""
+    """Apply concept mapping and data-quality flags at query time, using the shared terminology service.
+
+    The original coding stays authoritative and is never altered. A mapping is recorded separately, with its
+    provenance (concept map, version, equivalence, when and from what evidence), in an extension. When the
+    terminology service cannot be used, the original resource, code, code system, source and display are kept
+    and the condition is annotated with what could not be established."""
     res = copy.deepcopy(res)
     coding = res["code"]["coding"][0]
-    tags = []
+    tags: list = []
+    exts: list = []
+    duplicate, dup_failed = "not-required", []
+    hospital = res["meta"]["source"] != SRC + "gp-connect"
     if coding["system"] in (ICD10, LOCAL_DX):
         is_icd = coding["system"] == ICD10
-        t = terminology.translate(coding["system"], coding["code"], SNOMED, ICD10_MAP if is_icd else LOCAL_MAP)
-        match = next((m for m in t["match"] if m["equivalence"] != "unmatched" and m["concept"]), None)
         label = f"ICD-10 {coding['code']}" if is_icd else f"local code {coding['code']}"
-        if match:
-            target = match["concept"]["code"]
-            rel = _EQUIV_WORDS.get(match["equivalence"], match["equivalence"])
-            res["code"]["coding"].append({"system": SNOMED, "code": target, "display": match["concept"]["display"],
-                                          "userSelected": False})
-            if _duplicates_gp(target, gp_codes):
-                tags.append({"system": DQ, "code": "possible-duplicate",
-                             "display": f"Possible duplicate of a GP-recorded condition. {label} maps to SNOMED CT {target} ({rel})."})
-            else:
-                tags.append({"system": DQ, "code": "mapped-from-icd10" if is_icd else "mapped-from-local-code",
-                             "display": f"Mapped from {label} to SNOMED CT {target} ({rel}) by the terminology service."})
-        elif is_icd:
-            tags.append({"system": DQ, "code": "unmapped-code",
-                         "display": f"ICD-10 {coding['code']} has no SNOMED CT mapping in the terminology service."})
+        t = terminology.translate(coding["system"], coding["code"], SNOMED, ICD10_MAP if is_icd else LOCAL_MAP)
+        if t.status == terminology.VERSION_MISMATCH:
+            _flag(tags, "terminology-version-mismatch", t.message)
+        if not t.ok:
+            if t.status != terminology.VERSION_MISMATCH:
+                _flag(tags, "terminology-unavailable", f"Translation of {label} could not be performed ({t.status}).")
+            _flag(tags, "translation-not-assessed",
+                  f"Whether {label} has a national equivalent has not been determined. The original code and display are shown.")
+            duplicate = "unknown"
+            _flag(tags, "duplicate-status-unknown")
+            _flag(tags, "semantic-review-required")
         else:
-            tags.append({"system": DQ, "code": "unmapped-local-code",
-                         "display": "Local hospital code with no national equivalent in the terminology service. "
-                                    "Its meaning cannot be verified outside the hospital."})
-    elif coding["system"] == SNOMED and res["meta"]["source"] != SRC + "gp-connect":
-        if not _duplicates_gp(coding["code"], gp_codes):
-            tags.append({"system": DQ, "code": "not-in-gp-record",
-                         "display": "Recorded in hospital. Not yet present in the GP record."})
+            match = next((m for m in t.value["match"] if m["equivalence"] not in ("unmatched", None) and m["concept"]), None)
+            if t.cached:
+                _flag(tags, "cached-translation", f"Translation of {label} relies on evidence {t.cache_age_seconds}s old "
+                                                  f"(release {t.release}).")
+            if match:
+                target = match["concept"]
+                rel = _EQUIV_WORDS.get(match["equivalence"], match["equivalence"])
+                exts.append(_ext(EXT_MAPPING, {
+                    "source": {"system": coding["system"], "code": coding["code"], "display": coding.get("display")},
+                    "target": {"system": SNOMED, "code": target["code"], "display": target.get("display")},
+                    "equivalence": match["equivalence"], "conceptMap": f"{t.concept_map}|{t.concept_map_version or ''}",
+                    "release": t.release, "evidence": t.source, "assessedAt": t.evaluated_at.isoformat(),
+                    "comment": match.get("comment") or None}))
+                duplicate, dup_failed = _duplicate_assessment(target["code"], gp_codes)
+                if duplicate == "possible-duplicate":
+                    _flag(tags, "possible-duplicate",
+                          f"Possible duplicate of a GP-recorded condition. {label} maps to SNOMED CT {target['code']} ({rel}).")
+                else:
+                    _flag(tags, "mapped-from-icd10" if is_icd else "mapped-from-local-code",
+                          f"Mapped from {label} to SNOMED CT {target['code']} ({rel}) by the terminology service.")
+                if match["equivalence"] != "equivalent":
+                    _flag(tags, "semantic-review-required",
+                          f"The mapping is {match['equivalence']}, not equivalent: the national concept is not the "
+                          "same as the recorded one.")
+            elif is_icd:
+                duplicate = "not-assessable"
+                _flag(tags, "unmapped-code", f"ICD-10 {coding['code']} has no SNOMED CT mapping in the terminology service.")
+            else:
+                duplicate = "not-assessable"
+                _flag(tags, "unmapped-local-code", "Local hospital code with no national equivalent in the terminology "
+                                                   "service. Its meaning cannot be verified outside the hospital.")
+    elif coding["system"] == SNOMED and hospital:
+        v = terminology.validate_code(SNOMED, coding["code"])
+        if not v.ok:
+            _flag(tags, "validation-not-assessed")
+            _flag(tags, "terminology-unavailable", f"Code validation could not be performed ({v.status}).")
+        duplicate, dup_failed = _duplicate_assessment(coding["code"], gp_codes)
+        if duplicate == "none-found":
+            _flag(tags, "not-in-gp-record", "Recorded in hospital. Not yet present in the GP record.")
+    if duplicate == "unknown":
+        _flag(tags, "duplicate-status-unknown")
+        if dup_failed:
+            _flag(tags, "terminology-unavailable", f"Duplicate assessment could not be completed ({dup_failed[0].status}).")
+    if hospital or exts:
+        exts.append(_ext(EXT_ASSESSMENT, {"outcome": duplicate, "operationStatus": terminology.SUCCESS
+                                          if duplicate != "unknown" else (dup_failed[0].status if dup_failed else "UNAVAILABLE"),
+                                          "assessedAt": _now(), "assessment": "duplicate"}))
     if tags:
         res["meta"]["tag"] = tags
+    if exts:
+        res["extension"] = res.get("extension", []) + exts
     return res
+
+
+def mapping_of(res: dict) -> Optional[dict]:
+    """Read the semantic-mapping extension back into a flat dict."""
+    for e in res.get("extension", []):
+        if e["url"] == EXT_MAPPING:
+            return {x["url"]: next(v for k, v in x.items() if k.startswith("value")) for x in e["extension"]}
+    return None
+
+
+def duplicate_of(res: dict) -> Optional[str]:
+    for e in res.get("extension", []):
+        if e["url"] == EXT_ASSESSMENT:
+            return next((x["valueCode"] for x in e["extension"] if x["url"] == "outcome"), None)
+    return None
 
 
 # --------------------------------------------------------------------------- FHIR API
@@ -286,7 +385,8 @@ def console(request: Request):
         "flags": flags, "concept_map": CONCEPT_MAP, "tiers": TIERS, "people": people, "live": live,
         "in_progress": {nhs for nhs, e in live if e["status"] == "in-progress"},
         "events_on": publisher.enabled(), "persistent": store.persistent(), "msg": request.query_params.get("msg"),
-        "terminology_remote": terminology.remote()})
+        "terminology_remote": terminology.remote(), "term_state": terminology.probe(), "semantic_flags": SEMANTIC_FLAGS,
+        "term_cache": terminology.cache_stats()})
 
 
 @app.get("/patient-view", response_class=HTMLResponse, include_in_schema=False)
@@ -337,6 +437,46 @@ def _find(rtype: str, rid: str) -> tuple[Optional[str], Optional[dict]]:
             if r["id"] == rid:
                 return nhs, r
     return None, None
+
+
+@app.get("/fhir/Condition/{rid}", tags=["FHIR"])
+def condition_read(rid: str, request: Request):
+    """Read one Condition, annotated as in the summary. Used by the neighbourhood application to validate a
+    reconciliation request server-side instead of trusting the code and display a browser submitted."""
+    ctx = context(request)
+    if isinstance(ctx, JSONResponse):
+        return ctx
+    if "Condition" not in TIERS[ctx.tier]:
+        return outcome("error", "forbidden", "Conditions are not available at this access tier", 403)
+    nhs, res = _find("Condition", rid)
+    if not res:
+        return outcome("error", "not-found", f"Condition/{rid} not found", 404)
+    gp = {c["code"]["coding"][0]["code"] for c in STORE[nhs]["Condition"] if c["meta"]["source"] == SRC + "gp-connect"}
+    _audit(ctx.user, ctx.org, "Read Condition", nhs, f"Condition/{rid}; basis: {ctx.relationship}", ctx.tier,
+           bool(ctx.break_glass))
+    return fhir(annotate_condition(res, gp))
+
+
+@app.get("/demo/terminology-cache", tags=["Demonstration"])
+def demo_cache():
+    return {"cache": terminology.cache_stats(), "terminology": terminology.probe()}
+
+
+@app.post("/demo/terminology-cache", tags=["Demonstration"])
+async def demo_cache_set(request: Request):
+    """Demonstration only: clear the SPR's cached terminology evidence ({"action": "clear"}) or set the permitted
+    age ({"action": "max-age", "operation": "translate", "seconds": 30}; operation "all" or "reset")."""
+    data = dict(await request.form()) if "form" in request.headers.get("content-type", "") else await request.json()
+    action = data.get("action", "clear")
+    if action == "clear":
+        terminology.clear_cache()
+    elif action == "max-age":
+        terminology.set_max_age(data.get("operation", "all"), int(data.get("seconds", 0)))
+    elif action == "reset":
+        terminology.reset_policy()
+    if "form" in request.headers.get("content-type", ""):
+        return RedirectResponse(f"/?msg=Terminology cache: {action}", 303)
+    return terminology.cache_stats()
 
 
 @app.get("/fhir/Encounter/{rid}", tags=["FHIR"])

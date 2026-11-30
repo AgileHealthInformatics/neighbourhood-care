@@ -177,3 +177,24 @@ def audit(db: Session, user: Optional[m.Practitioner], action: str,
         patient_id=patient.id if patient else None,
         action=action, detail=detail, break_glass=break_glass,
     ))
+
+
+def assessment_currency(p, recs=None, unrecorded: int = 0) -> dict:
+    """How current the person's terminology-dependent assessment (cohorts, condition groups, risk) is.
+
+    The risk score uses locally stored categories, so it can always be calculated. What changes is whether it can be
+    relied on: hospital diagnoses waiting for reconciliation may be missing from it, and a terminology release change
+    may have altered the meaning of a diagnosis it already includes."""
+    recs = recs if recs is not None else []
+    pending = [r for r in recs if r.status in ("Pending reconciliation", "Ready for review")]
+    reassess = [r for r in recs if r.status == "Reassessment required"]
+    if reassess:
+        return {"state": "Reassessment required", "css": "bad",
+                "detail": f"{len(reassess)} adopted diagnosis(es) were derived under a terminology release whose mapping "
+                          "has since changed. Cohorts and risk include them and need review."}
+    if pending or unrecorded:
+        n = len(pending) + unrecorded
+        return {"state": "Potentially incomplete", "css": "warn",
+                "detail": f"{n} hospital diagnosis(es) found in the SPR are awaiting reconciliation and are not "
+                          "included in the cohorts or risk score."}
+    return {"state": "Current", "css": "ok", "detail": "No hospital diagnoses are awaiting reconciliation."}

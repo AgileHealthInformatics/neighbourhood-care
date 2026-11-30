@@ -1,21 +1,43 @@
 {% extends "base.html" %}
-{% from "macros.html" import met, el, bar, status %}
+{% from "macros.html" import ds, oc, crit, el, bnd, status %}
 {% block title %}{{ dc.name }}{% endblock %}
 {% block content %}
 <p class="small"><a href="/contexts">Decision contexts</a></p>
 <h1>{{ dc.name }}</h1>
 <p><span class="mono">{{ dc.id }}</span> · owner: {{ dc.owner }} · decision point: {{ dc.decision_point }}</p>
 <p class="def">{{ dc.description }}</p>
-<section class="card">
-  <h2>Fitness-for-purpose requirements</h2>
-  <table><thead><tr><th>Requirement</th><th>Measured</th><th></th><th>Result</th><th>Elements</th></tr></thead><tbody>
+<div class="card" style="border-left:6px solid var(--brand)">
+  <p style="margin:0 0 .4rem">{{ ds(d.status) }} <span class="small muted">{{ D.DECISION_STATUSES[d.status] }}</span></p>
+  <p style="margin:0">{{ d.explanation }}</p>
+  {% if d.restrictions %}<p class="small" style="margin:.5rem 0 0"><strong>Permitted operating restriction:</strong> {{ d.restrictions|join(' ') }}</p>{% endif %}
+  <p class="note">{{ D.SAFETY_NOTE }}</p>
+</div>
+<section class="card flush">
+  <table><thead><tr><th>Requirement</th><th>Criticality</th><th>Scope</th><th>Outcome</th><th>Evidence</th><th>Depends on</th></tr></thead><tbody>
   {% for q in r.requirements if q.context == dc.id %}{% set req = dc.requirements|selectattr('id', 'equalto', q.requirement)|first %}
-  <tr><td><strong>{{ q.requirement }}</strong> {{ q.text }}{% if q.note %}<div class="small muted">{{ q.note }}</div>{% endif %}</td>
-    <td class="small">{% if q.pct is not none %}{{ q.pct }}% <span class="muted">({{ q.numerator }}/{{ q.denominator }}) of {{ q.threshold|int }}%</span>{% else %}<span class="muted">Not measured</span>{% endif %}</td>
-    <td style="width:130px">{{ bar(q.pct, q.threshold) }}</td><td>{{ met(q) }}</td>
-    <td class="small">{% for x in req.elements %}<div>{{ el(x) }}</div>{% endfor %}</td></tr>{% endfor %}
+  <tr{% if q.requirement in d.blocking %} style="background:#fff7f6"{% endif %}><td><strong>{{ q.requirement }}</strong> {{ q.text }}
+      {% if req.rationale %}<div class="small muted">{{ req.rationale }}</div>{% endif %}
+      {% if req.mitigation %}<div class="small"><strong>Alternative:</strong> {{ req.mitigation }}</div>{% endif %}
+      {% if req.failure_consequence %}<div class="small muted">If it fails: {{ req.failure_consequence }}</div>{% endif %}</td>
+    <td>{{ crit(q.criticality) }}</td><td class="small">{{ q.scope }}</td><td>{{ oc(q.outcome) }}</td>
+    <td class="small">{{ q.detail }}{% if q.assessed_on %}<div class="muted">Assessed {{ q.assessed_on }}</div>{% endif %}</td>
+    <td class="small">{% for dep, st in q.service_states.items() %}<div>{{ C.DEP[dep].service }} <span class="muted">{{ C.DEP[dep].operation }}</span>{% if st in ('UNAVAILABLE', 'DEGRADED') %} <span class="oc oc-unavailable">{{ st }}</span>{% endif %}</div>{% endfor %}
+      {% for b in req.bindings %}<div>{{ bnd(b) }}</div>{% endfor %}</td></tr>{% endfor %}
   </tbody></table>
 </section>
+{% if policy %}
+<section class="card">
+  <h2>Individual decision policy: {{ policy.policy }} v{{ policy.version }}</h2>
+  <p class="small">{{ policy.note }}</p>
+  <table><thead><tr><th>Id</th><th>Requirement</th><th>Criticality</th><th>Alternative</th></tr></thead><tbody>
+  {% for q in policy.requirements %}<tr><td class="mono">{{ q.id }}</td><td class="small">{{ q.text }}</td><td>{{ crit(q.criticality) }}</td><td class="small">{{ q.mitigation or '' }}</td></tr>{% endfor %}</tbody></table>
+  <h3>Instance decisions recorded by the neighbourhood application</h3>
+  <p class="small muted">Caseload coding coverage does not establish that a particular diagnosis can be interpreted. These are the per-diagnosis decisions, with the policy version and terminology release each was made under.</p>
+  <table><thead><tr><th>Diagnosis</th><th>Decision</th><th>Status</th><th>Release</th><th>Policy</th><th>Outstanding</th></tr></thead><tbody>
+  {% for x in recs %}<tr><td class="small">{{ x.source }}</td><td>{{ ds(x.decision) }}</td><td class="small">{{ x.status }}</td><td class="mono small">{{ x.release or '' }}</td><td class="mono small">{{ x.policy }}</td><td class="small muted">{{ x.reasons }}</td></tr>{% else %}<tr><td colspan="6" class="muted">None recorded yet.</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endif %}
 <div class="grid">
   <section class="card"><h2>Inputs</h2><ul class="small">{% for x in dc.inputs %}<li>{{ el(x) }} {{ status(ELS[x].status) }}</li>{% endfor %}</ul></section>
   <section class="card"><h2>Outputs</h2><ul class="small">{% for x in dc.outputs %}<li>{{ el(x) }} {{ status(ELS[x].status) }}</li>{% else %}<li class="muted">A measure or judgement rather than a stored value.</li>{% endfor %}</ul></section>

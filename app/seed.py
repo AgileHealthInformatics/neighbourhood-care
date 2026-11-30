@@ -300,7 +300,8 @@ def seed(db: Session, n_patients: int = 44, rng_seed: int = 20260317) -> None:
             preferred_place_of_death=(rng.choice(["Home", "Home", "Hospice", "Care home"]) if p.end_of_life
                                       else "Care home" if p.care_home and rng.random() < 0.5 else None),
             updated_by_id=p.lead_practitioner_id,
-            updated_at=datetime.combine(agreed or today, time(10, 30)),
+            # Drafts were last edited yesterday: a time later today would sit in the future before 10:30.
+            updated_at=datetime.combine(agreed or today - timedelta(days=1), time(10, 30)),
         )
         goal_theme = "eol" if p.end_of_life else theme
         codes = {c.display for c in p.conditions}

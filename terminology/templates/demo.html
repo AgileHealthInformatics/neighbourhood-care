@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Release and faults{% endblock %}
+{% block content %}
+{% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+<h1>Release and fault controls</h1>
+<p class="muted">Content release, artefact versions and the availability of each operation. <code>/healthz</code> reports only that the process is running; this page and <a href="/status">/status</a> report whether the content and operations a client needs are actually available.</p>
+<div class="grid">
+<section class="card"><h2>Served content</h2>
+<p><strong>{{ status.label }}</strong> <span class="mono small">{{ status.release }}</span></p>
+<table><thead><tr><th>Artefact</th><th>Version</th></tr></thead><tbody>
+{% for kind, items in status.artefacts.items() %}{% for rid, v in items.items() %}<tr><td class="small">{{ kind }}/{{ rid }}</td><td class="mono small">{{ v }}</td></tr>{% endfor %}{% endfor %}
+</tbody></table>
+<p class="small muted">{{ T.RELEASES[status.release].notes }}</p>
+</section>
+<section class="card"><h2>Operations</h2>
+<table><thead><tr><th>Operation</th><th>State</th></tr></thead><tbody>
+{% for op, st in status.operations.items() %}<tr><td class="mono small">{{ operations[op] }}</td><td><span class="pill {{ 'st-normal' if st == 'normal' else 'st-fault' }}">{{ st if st == 'normal' else modes[st] }}</span></td></tr>{% endfor %}
+</tbody></table>
+</section>
+</div>
+{% if status.demo_controls %}
+<section class="card demo"><h2>Demonstration controls</h2>
+<p class="small">Synthetic environment only. These make the service misbehave on purpose so that the SPR, the neighbourhood application and the catalogue can show how they respond. To stop the service entirely, use <code>docker compose stop terminology</code>.</p>
+<form method="post" action="/demo/faults" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:end">
+<label class="small"><strong>Operation</strong><br><select name="operation"><option value="all">All operations</option>{% for op in operations %}<option value="{{ op }}">{{ op }}</option>{% endfor %}</select></label>
+<label class="small"><strong>Behaviour</strong><br><select name="mode"><option value="normal">Normal</option>{% for k, v in modes.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+<button class="btn">Apply</button></form>
+<form method="post" action="/demo/release" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:end;margin-top:1rem">
+<label class="small"><strong>Content release</strong><br><select name="release">{% for k, r in T.RELEASES.items() %}<option value="{{ k }}" {{ 'selected' if k == status.release }}>{{ r.label }}</option>{% endfor %}</select></label>
+<button class="btn">Switch release</button></form>
+<form method="post" action="/demo/reset" style="margin-top:1rem"><button class="btn">Reset everything to normal</button></form>
+</section>
+{% else %}<p class="small muted">Demonstration controls are disabled.</p>{% endif %}
+{% endblock %}

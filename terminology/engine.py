@@ -10,10 +10,23 @@ from typing import Optional
 
 from . import content as T
 
-CODE_SYSTEMS = {cs["url"]: cs for cs in T.code_systems()}
-VALUE_SETS = {vs["url"]: vs for vs in T.value_sets()}
-CONCEPT_MAPS = {cm["url"]: cm for cm in T.concept_maps()}
-_DISPLAY = {url: {c["code"]: c["display"] for c in cs["concept"]} for url, cs in CODE_SYSTEMS.items()}
+CODE_SYSTEMS: dict = {}
+VALUE_SETS: dict = {}
+CONCEPT_MAPS: dict = {}
+_DISPLAY: dict = {}
+
+
+def reload(release: Optional[str] = None) -> None:
+    """(Re)build the indexes, optionally switching the served release first."""
+    if release:
+        T.set_release(release)
+    for d, items in ((CODE_SYSTEMS, T.code_systems()), (VALUE_SETS, T.value_sets()), (CONCEPT_MAPS, T.concept_maps())):
+        d.clear()
+        d.update({r["url"]: r for r in items})
+    _DISPLAY.clear()
+    _DISPLAY.update({url: {c["code"]: c["display"] for c in cs["concept"]} for url, cs in CODE_SYSTEMS.items()})
+    for f in (subsumes, _expand_codes, _translate):
+        f.cache_clear()
 
 
 def by_id(kind: str, rid: str) -> Optional[dict]:
@@ -134,16 +147,18 @@ def _translate(url: str, system: str, code: str, target: str) -> tuple:
                 if el["code"] == code:
                     for t in el["target"]:
                         matches.append((t.get("equivalence"), g["target"], t.get("code"), t.get("display"),
-                                        cm["url"], t.get("comment", "")))
+                                        cm["url"], t.get("comment", ""), cm.get("version", "")))
     return tuple(matches)
 
 
 def translate(system: str, code: str, target: str = "", url: str = "") -> dict:
     matches = [{"equivalence": m[0], "concept": {"system": m[1], "code": m[2], "display": m[3]} if m[2] else None,
-                "source": m[4], "comment": m[5]} for m in _translate(url, system, code, target)]
+                "source": m[4], "comment": m[5], "version": m[6]} for m in _translate(url, system, code, target)]
     usable = [m for m in matches if m["equivalence"] != "unmatched" and m["concept"]]
     msg = "" if usable else ("Explicitly unmatched in the map" if matches else "No mapping found")
-    return {"result": bool(usable), "match": matches, "message": msg}
+    cm = CONCEPT_MAPS.get(url) if url else None
+    return {"result": bool(usable), "match": matches, "message": msg,
+            "conceptMapVersion": cm.get("version", "") if cm else ""}
 
 
 def classify(code: str) -> str:
@@ -152,3 +167,6 @@ def classify(code: str) -> str:
         if (T.SNOMED, code) in _expand_codes(f"{T.BASE}/ValueSet/{vs_id}"):
             return group
     return "Other"
+
+
+reload()

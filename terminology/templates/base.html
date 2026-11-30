@@ -17,15 +17,18 @@ main { max-width:1200px; margin:0 auto; padding:1.5rem; } h1 { font-size:1.5rem;
 table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:.45rem .6rem; border-bottom:1px solid var(--line); vertical-align:top; font-size:.9rem; }
 th { font-size:.74rem; text-transform:uppercase; letter-spacing:.05em; color:var(--ink2); }
 .pill { display:inline-block; font-size:.74rem; font-weight:bold; padding:.1rem .5rem; border-radius:999px; background:var(--tint); color:var(--brand); }
-.eq-equivalent { background:var(--greenT); color:var(--green); } .eq-wider, .eq-narrower { background:var(--amberT); color:var(--amber); } .eq-unmatched { background:var(--redT); color:var(--red); }
+.eq-equivalent { background:var(--greenT); color:var(--green); } .eq-wider, .eq-narrower, .eq-inexact { background:var(--amberT); color:var(--amber); } .eq-unmatched { background:var(--redT); color:var(--red); }
 input, select { font:inherit; padding:.45rem .5rem; border:2px solid #d3c3a9; border-radius:6px; }
 .btn { background:var(--brand); color:#fff; border:0; border-radius:7px; padding:.5rem .9rem; font:inherit; font-weight:bold; cursor:pointer; }
 ul.tree { list-style:none; padding-left:1.2rem; margin:.2rem 0; border-left:1px dashed var(--line); } ul.tree li { margin:.15rem 0; }
+.flash { background:var(--greenT); border-left:5px solid var(--green); padding:.6rem 1rem; font-weight:bold; margin-bottom:1rem; }
+.demo { background:#fff1da; border:2px dashed var(--amber); }
+.st-normal { background:var(--greenT); color:var(--green); } .st-fault { background:var(--redT); color:var(--red); }
 pre { background:#f4efe6; padding:.7rem; border-radius:6px; overflow-x:auto; font-size:.82rem; }
 </style></head>
 <body>
 <div class="sim">Simulated terminology service. Illustrative subset with a simplified hierarchy: not a SNOMED CT release. In England the authoritative source is the NHS England Terminology Server.</div>
-<header><div><strong>Terminology service (simulated)</strong><small>FHIR R4 terminology API · shared by the SPR, the neighbourhood app and the catalogue</small></div>
-<nav><a href="/">Browse</a><a href="/hierarchy">SNOMED CT hierarchy</a><a href="/docs">FHIR API</a>{% if CATALOGUE_URL %}<a href="{{ CATALOGUE_URL }}">Metadata catalogue</a>{% endif %}</nav></header>
+<header><div><strong>Terminology service (simulated)</strong><small>FHIR R4 terminology API · {{ T.RELEASES[T.RELEASE].label }} · shared by the SPR, the neighbourhood app and the catalogue</small></div>
+<nav><a href="/">Browse</a><a href="/hierarchy">SNOMED CT hierarchy</a><a href="/demo">Release and faults</a><a href="/docs">FHIR API</a>{% if CATALOGUE_URL %}<a href="{{ CATALOGUE_URL }}">Metadata catalogue</a>{% endif %}</nav></header>
 <main>{% block content %}{% endblock %}</main>
 </body></html>

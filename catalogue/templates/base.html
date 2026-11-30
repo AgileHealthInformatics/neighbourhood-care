@@ -38,7 +38,38 @@ table.compact th { white-space:normal; font-size:.66rem; letter-spacing:.02em; p
 .ly-National { background:#dfe9f6; color:#244c7c; } .ly-Regional { background:var(--violetT); color:var(--violet); } .ly-Neighbourhood { background:var(--tint); color:var(--brand2); }
 .fd-exact { background:var(--greenT); color:var(--green); } .fd-mapped { background:#dfe9f6; color:#244c7c; }
 .fd-approximate { background:var(--amberT); color:var(--amber); } .fd-lossy { background:var(--redT); color:var(--red); }
-.fd-text { background:#f1e6f3; color:#7a3b84; }
+.fd-text { background:#f1e6f3; color:#7a3b84; } .fd-unassessed { background:var(--grey); color:var(--ink2); border:1px dashed #b8c7c0; }
+.cs-validity-not-established, .cs-source-unavailable { background:var(--amberT); color:var(--amber); } .cs-assessment-error { background:var(--redT); color:var(--red); }
+/* outcomes, decisions, verification, review */
+.oc { display:inline-block; font-size:.72rem; font-weight:bold; padding:.1rem .45rem; border-radius:5px; background:var(--grey); color:var(--ink2); white-space:nowrap; }
+.oc-pass { background:var(--greenT); color:var(--green); } .oc-fail { background:var(--redT); color:var(--red); }
+.oc-unknown, .oc-stale, .oc-unavailable, .oc-not-assessed, .oc-assessment-error { background:var(--amberT); color:var(--amber); }
+.oc-not-applicable { background:var(--grey); color:var(--ink2); }
+.ds { display:inline-block; font-weight:bold; padding:.18rem .6rem; border-radius:999px; font-size:.85rem; white-space:nowrap; }
+.ds-supported { background:var(--greenT); color:var(--green); } .ds-conditionally-supported { background:var(--amberT); color:var(--amber); }
+.ds-unsupported { background:var(--redT); color:var(--red); } .ds-not-assured { background:#e6e7ee; color:#3b3f57; } .ds-not-applicable { background:var(--grey); color:var(--ink2); }
+.vf-supported { background:var(--greenT); color:var(--green); } .vf-contradicted { background:var(--redT); color:var(--red); }
+.vf-inconclusive { background:var(--amberT); color:var(--amber); } .vf-not-tested { background:var(--grey); color:var(--ink2); }
+.rv-independently-reviewed { background:var(--greenT); color:var(--green); } .rv-peer-reviewed { background:#dfe9f6; color:#244c7c; }
+.rv-self-reviewed, .rv-unreviewed { background:var(--grey); color:var(--ink2); }
+.crit { font-size:.7rem; font-weight:bold; text-transform:uppercase; letter-spacing:.05em; }
+.crit-mandatory { color:var(--red); } .crit-conditional { color:var(--amber); } .crit-desirable { color:var(--ink2); }
+.svc { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:.8rem; margin-bottom:1.2rem; }
+.svc div { background:#fff; border:1px solid var(--line); border-radius:10px; padding:.7rem .9rem; border-left:6px solid var(--green); }
+.svc div.UNAVAILABLE { border-left-color:var(--red); } .svc div.DEGRADED { border-left-color:var(--amber); }
+.svc div.NOT-CONNECTED, .svc div.NOT-CONFIGURED, .svc div.IN_PROCESS { border-left-color:#9aa9a2; }
+.svc b { display:block; } .svc span { font-size:.8rem; color:var(--ink2); }
+.dtiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:.8rem; }
+.dtile { background:#fff; border:1px solid var(--line); border-radius:10px; padding:.8rem 1rem; text-decoration:none; color:var(--ink); display:block; border-top:5px solid #9aa9a2; }
+.dtile:hover { border-color:var(--brand); }
+.dtile.supported { border-top-color:var(--green); } .dtile.conditionally-supported { border-top-color:var(--amber); }
+.dtile.unsupported { border-top-color:var(--red); } .dtile.not-assured { border-top-color:#3b3f57; }
+.dtile strong { display:block; margin-bottom:.35rem; } .dtile .why { font-size:.82rem; color:var(--ink2); margin-top:.35rem; }
+.alert { background:var(--amberT); border-left:5px solid var(--amber); padding:.8rem 1rem; border-radius:0 8px 8px 0; margin-bottom:1rem; }
+.alert.bad { background:var(--redT); border-left-color:var(--red); }
+.note { font-size:.82rem; color:var(--ink2); border-top:1px solid var(--line); padding-top:.6rem; margin-top:.8rem; }
+.mx td.cell { text-align:center; font-weight:bold; } .mx td.m { background:var(--redT); color:var(--red); } .mx td.c { background:var(--amberT); color:var(--amber); } .mx td.d { background:var(--grey); color:var(--ink2); }
+.mx th.down { background:var(--redT); color:var(--red); }
 .cs-ok { background:var(--greenT); color:var(--green); } .cs-nonconforming, .cs-missing { background:var(--redT); color:var(--red); }
 .cs-no-data { background:var(--amberT); color:var(--amber); } .cs-not-checked { background:var(--grey); }
 .met-yes { background:var(--greenT); color:var(--green); } .met-no { background:var(--redT); color:var(--red); } .met-na { background:var(--grey); }
@@ -59,13 +90,18 @@ footer { max-width:1360px; margin:0 auto; padding:0 1.5rem 2rem; color:var(--ink
 <body>
 <div class="sim">Proof of concept. Describes synthetic systems. Registration authority: {{ C.REGISTRATION_AUTHORITY }}.</div>
 <header>
-  <div class="brand"><strong>{{ C.REGISTRY_NAME }}</strong><small>ISO/IEC 11179 metamodel · conformance checked against live implementations</small></div>
+  <div class="brand"><strong>{{ C.REGISTRY_NAME }}</strong><small>Semantic assurance and decision operability · ISO/IEC 11179 metamodel</small></div>
   <nav>
     <a href="/" class="{{ 'on' if active == 'home' }}">Overview</a>
+    <a href="/assurance" class="{{ 'on' if active == 'assurance' }}">Semantic assurance</a>
+    <a href="/contexts" class="{{ 'on' if active == 'contexts' }}">Decision contexts</a>
+    <a href="/dependencies" class="{{ 'on' if active == 'dependencies' }}">Dependencies</a>
+    <a href="/resilience" class="{{ 'on' if active == 'resilience' }}">Resilience</a>
+    <a href="/reviews" class="{{ 'on' if active == 'reviews' }}">Review queue</a>
+    <a href="/history" class="{{ 'on' if active == 'history' }}">History</a>
     <a href="/elements" class="{{ 'on' if active == 'elements' }}">Data elements</a>
     <a href="/concepts" class="{{ 'on' if active == 'concepts' }}">Concepts</a>
     <a href="/value-domains" class="{{ 'on' if active == 'vds' }}">Value domains</a>
-    <a href="/contexts" class="{{ 'on' if active == 'contexts' }}">Decision contexts</a>
     <a href="/alignment" class="{{ 'on' if active == 'alignment' }}">Alignment</a>
     <a href="/conformance" class="{{ 'on' if active == 'conformance' }}">Conformance</a>
     <a href="/issues" class="{{ 'on' if active == 'issues' }}">Issues</a>
@@ -76,6 +112,6 @@ footer { max-width:1360px; margin:0 auto; padding:0 1.5rem 2rem; color:var(--ink
 {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
 {% block content %}{% endblock %}
 </main>
-<footer>Conformance last run {{ r.run_at.strftime('%d %b %Y, %H:%M') }} against: {{ r.source }}. Names follow METeOR convention with a colon in place of the dash.</footer>
+<footer>Assessment last run {{ r.run_at.strftime('%d %b %Y, %H:%M') }} ({{ r.label }}) against: {{ r.source }}. {{ D.SAFETY_NOTE }} Names follow METeOR convention with a colon in place of the dash.</footer>
 </body>
 </html>
